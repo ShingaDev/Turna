@@ -1,0 +1,19 @@
+Turna • Windows x64
+https://github.com/ShingaDev/Turna
+
+1. ZIP dosyasını bir klasöre çıkar. Turna.exe dosyasını normal kullanıcı olarak aç.
+2. Hedeflerini seç ve Oturumu başlat düğmesine bas.
+3. Web veya Uygulamayı aç düğmesini kullan. Discord zaten çalışıyorsa önce sistem tepsisinden çık.
+4. Ölçümler ekranında hangi denemenin çalıştığına bak. İstersen kartı veya JSON raporunu kaydet.
+5. Turna’dan açtığın pencereleri kapat ve oturumu durdur.
+
+Web için Microsoft Edge veya Google Chrome gerekir. Tarayıcı ayrı bir profil açar.
+Profil %LOCALAPPDATA%\Turna\Browser altında oturum bilgisi ve çerez tutabilir.
+Özel site alanına yalnızca alan adını yaz. Alt alanlar kendiliğinden eklenmez.
+İlk deneme sistem DNS’ini kullanır. Sonraki denemelerde Cloudflare DNS kullanılabilir.
+Ayarlar ekranında Google veya yalnızca sistem DNS’ini seçebilirsin.
+
+Turna sistem DNS’ini değiştirmez. VPN değildir ve IP adresini gizlemez.
+Discord ses trafiği ve Roblox oyun istemcisi bu sürümün dışında.
+Masaüstü desteği deneyseldir. Sonuçlar ağdan ağa değişebilir.
+Sorun bildirirken IP, özel alan adı, hesap bilgisi veya erişim anahtarı paylaşma.

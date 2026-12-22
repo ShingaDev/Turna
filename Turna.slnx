@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Turna.Core/Turna.Core.csproj" />
+  <Project Path="src/Turna/Turna.csproj" />
+  <Project Path="tests/Turna.Tests/Turna.Tests.csproj" />
+</Solution>

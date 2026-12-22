@@ -1,0 +1,39 @@
+name: Bağlantı sorunu
+description: Hangi kontrolün başarısız olduğunu bildir
+title: "[Bağlantı] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Herkese açık bir kayıt oluşturuyorsun. IP, özel alan adı, hesap bilgisi ve erişim anahtarı paylaşma."
+  - type: input
+    id: version
+    attributes:
+      label: Turna ve Windows sürümleri
+      placeholder: "0.1.0-preview.1 / Windows 11"
+    validations:
+      required: true
+  - type: dropdown
+    id: target
+    attributes:
+      label: Etkilenen hedef
+      options:
+        - Discord masaüstü
+        - Discord web
+        - Roblox web
+        - Özel site
+        - Diğer
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Ne bekledin, ne oldu?
+      description: Yeniden üretmek için gereken adımları ve hangi kontrolde kaldığını yaz.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: İsteğe bağlı ölçüm
+      description: Ölçümler ekranından kaydettiğin kartı veya JSON içeriğini gözden geçirdikten sonra ekleyebilirsin.

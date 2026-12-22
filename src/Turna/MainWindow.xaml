@@ -1,0 +1,314 @@
+<Window x:Class="Turna.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Turna" WindowStartupLocation="CenterScreen" Icon="{StaticResource Crane}"
+        Width="1060" Height="746" MinWidth="950" MinHeight="610"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Language="tr-TR"
+        WindowStyle="None" Background="#0E1521" Foreground="{StaticResource Text}"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="54" ResizeBorderThickness="6" GlassFrameThickness="0"
+                      CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Grid x:Name="FrameRoot" Background="#0E1521">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="202"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Border Background="#121A27" BorderThickness="0,0,1,0" BorderBrush="#222C3D" Padding="16,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Height="87" Margin="9,0,0,10">
+                    <Image Source="{StaticResource Crane}" Width="44" Margin="0,0,10,0"/>
+                    <TextBlock Text="Turna" FontSize="27" FontWeight="Bold"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,23">
+                    <Button Style="{StaticResource Side}" x:Name="HelpNav" Click="Navigate">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE897;" Margin="0,0,12,0"/>
+                            <TextBlock Text="Nasıl çalışır?"/>
+                        </StackPanel>
+                    </Button>
+                    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="12,14,12,0" Padding="3,17,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="v0.1.0" Foreground="{StaticResource Muted}" FontSize="12"/>
+                            <Border Margin="9,0,0,0" Background="#253244" CornerRadius="5" Padding="7,3">
+                                <TextBlock Text="Ön izleme" FontWeight="Medium" FontSize="11" Foreground="#BBCADB"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel>
+                    <Button Style="{StaticResource Side}" x:Name="HomeNav" Tag="Current" Click="Navigate">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE71B;" Margin="0,0,13,0"/>
+                            <TextBlock Text="Bağlantı"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource Side}" x:Name="ResultsNav" Click="Navigate">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE9D9;" Margin="0,0,13,0"/>
+                            <TextBlock Text="Ölçümler"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource Side}" x:Name="SettingsNav" Click="Navigate">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" Margin="0,0,13,0"/>
+                            <TextBlock Text="Ayarlar"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions><RowDefinition Height="82"/><RowDefinition/></Grid.RowDefinitions>
+            <TextBlock x:Name="PageTitle" Text="Bağlantı" Margin="32,0,0,2" FontSize="25" FontWeight="SemiBold"/>
+            <Border x:Name="NetworkNotice" Visibility="Collapsed" VerticalAlignment="Center"
+                    HorizontalAlignment="Right" Margin="0,0,189,0" Padding="10,5" CornerRadius="8"
+                    Background="#332E28" WindowChrome.IsHitTestVisibleInChrome="True"
+                    ToolTip="Çalışan başka bir ağ aracı ölçümleri etkileyebilir. Turna hiçbir uygulamayı kapatmaz.">
+                <TextBlock Foreground="{StaticResource Amber}" FontSize="12" Text="Başka bir ağ aracı açık"/>
+            </Border>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top"
+                        Margin="0,10,10,0" WindowChrome.IsHitTestVisibleInChrome="True">
+                <Button Content="&#xE896;" Style="{StaticResource System}" ToolTip="Sistem tepsisine gizle"
+                        AutomationProperties.Name="Tepsiye gizle" Click="ToTray"/>
+                <Button Content="&#xE921;" Style="{StaticResource System}" ToolTip="Simge durumuna küçült"
+                        AutomationProperties.Name="Küçült" Click="Minimize"/>
+                <Button x:Name="MaxButton" Content="&#xE922;" Style="{StaticResource System}" ToolTip="Boyutu değiştir"
+                        AutomationProperties.Name="Pencere boyutu" Click="Maximize"/>
+                <Button Content="&#xE8BB;" Style="{StaticResource System}" ToolTip="Oturumu bitir ve çık"
+                        AutomationProperties.Name="Çıkış" Click="ExitApp"/>
+            </StackPanel>
+            <ScrollViewer x:Name="Scroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly">
+                <ScrollViewer.Resources>
+                    <Style TargetType="ScrollBar">
+                        <Setter Property="Width" Value="10"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ScrollBar">
+                                    <Track x:Name="PART_Track" IsDirectionReversed="True"
+                                           Orientation="Vertical" Margin="0,4,3,5">
+                                        <Track.Thumb>
+                                            <Thumb>
+                                                <Thumb.Template>
+                                                    <ControlTemplate TargetType="Thumb">
+                                                        <Border Background="#465770" CornerRadius="4"/>
+                                                    </ControlTemplate>
+                                                </Thumb.Template>
+                                            </Thumb>
+                                        </Track.Thumb>
+                                    </Track>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ScrollViewer.Resources>
+                <Grid Margin="32,0,32,30" MaxWidth="1160">
+                    <StackPanel x:Name="Home">
+                        <Border Background="{StaticResource Horizon}" CornerRadius="17" Height="198">
+                            <Grid>
+                                <Image Source="{StaticResource Crane}" HorizontalAlignment="Right"
+                                       Width="128" Margin="0,0,74,42" RenderTransformOrigin="0.5,0.5">
+                                    <Image.RenderTransform><RotateTransform Angle="-5"/></Image.RenderTransform>
+                                </Image>
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" Margin="28,0,0,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse Width="8" Height="8" Fill="#B4C7D7" x:Name="StatusDot"/>
+                                        <TextBlock x:Name="StatusTag" Text="OTURUM KAPALI" FontSize="11"
+                                                   FontWeight="Bold" Margin="8,0,0,0" Foreground="#BED2DE"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="HeroTitle" Text="Bağlanmaya hazır" FontWeight="SemiBold"
+                                               FontSize="28" Margin="0,7,0,3"/>
+                                    <TextBlock x:Name="HeroDesc" Text="Turna her hedef için bağlantıyı ayrı ayrı sınar."
+                                               FontSize="14" Foreground="#C0D4E0"/>
+                                    <Button x:Name="Primary" Style="{StaticResource Accent}" Click="ToggleSession"
+                                            HorizontalAlignment="Left" Margin="0,19,0,0" MinWidth="155">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock x:Name="Power" Style="{StaticResource Icon}" Text="&#xE7E8;" Margin="0,0,9,0"/>
+                                            <TextBlock x:Name="PrimaryLabel" Text="Oturumu başlat"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <DockPanel Margin="0,22,0,13">
+                            <TextBlock x:Name="Selection" DockPanel.Dock="Right" Style="{StaticResource Caption}" Text="1 hedef seçili"/>
+                            <TextBlock Style="{StaticResource Heading}" Text="Hedefler"/>
+                        </DockPanel>
+                        <Border Style="{StaticResource Panel}" Padding="20,0">
+                            <StackPanel>
+                                <DockPanel Height="76">
+                                    <CheckBox x:Name="Discord" Style="{StaticResource Switch}" DockPanel.Dock="Right"
+                                              AutomationProperties.Name="Discord" IsChecked="True" Click="SelectTarget"/>
+                                    <StackPanel x:Name="DiscordLaunch" Orientation="Horizontal" DockPanel.Dock="Right" Visibility="Collapsed">
+                                        <Button Click="LaunchDesktop" Content="Uygulamayı aç" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                        <Button Click="LaunchWeb" Tag="Discord" Content="Web  ↗" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <Border Background="#2A3157" Width="42" Height="42" CornerRadius="12" Margin="0,0,15,0">
+                                        <Path Width="25" Height="22" Fill="#A3AEFF" Stretch="Uniform" Data="M4,3 C9,0 15,0 20,3 Q24,10 23,16 L19,19 16,16 8,16 5,19 1,16 Q0,10 4,3Z M6,10 A2,2.5 0 1 1 10,10 A2,2.5 0 1 1 6,10 M14,10 A2,2.5 0 1 1 18,10 A2,2.5 0 1 1 14,10"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Discord" FontWeight="SemiBold" FontSize="15"/>
+                                        <TextBlock x:Name="DiscordSub" Text="Masaüstü ve web" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <Border Height="1" Background="{StaticResource Line}"/>
+                                <DockPanel Height="76">
+                                    <CheckBox x:Name="Roblox" Style="{StaticResource Switch}" DockPanel.Dock="Right"
+                                              AutomationProperties.Name="Roblox Web" Click="SelectTarget"/>
+                                    <Button x:Name="RobloxLaunch" Click="LaunchWeb" Tag="Roblox" Content="Web  ↗" Visibility="Collapsed"
+                                            DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                                    <Border Background="#283447" Width="42" Height="42" CornerRadius="12" Margin="0,0,15,0">
+                                        <Path Width="23" Height="23" Stretch="Uniform" Fill="#D9E0EB" Data="M5 0 L24 5 19 24 0 19 Z M10 9 L15 10 14 15 9 14Z"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Roblox" FontWeight="SemiBold" FontSize="15"/>
+                                        <TextBlock x:Name="RobloxSub" Text="Yalnızca web sitesi" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <Border Height="1" Background="{StaticResource Line}"/>
+                                <DockPanel Height="76">
+                                    <CheckBox x:Name="Custom" Style="{StaticResource Switch}" DockPanel.Dock="Right"
+                                              AutomationProperties.Name="Özel site" Click="SelectTarget"/>
+                                    <Button x:Name="CustomLaunch" Click="LaunchWeb" Tag="Custom" Content="Web  ↗" Visibility="Collapsed"
+                                            DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                                    <Border x:Name="CustomField" Visibility="Collapsed" Background="#0F1724" CornerRadius="8" Padding="10,7"
+                                            BorderBrush="#3C5066" BorderThickness="1" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                        <Grid>
+                                            <TextBlock Text="example.com" Foreground="#73849B" IsHitTestVisible="False" x:Name="Hint"/>
+                                            <TextBox Width="194" x:Name="DomainInput" Background="Transparent" BorderThickness="0"
+                                                     Foreground="White" CaretBrush="White" MaxLength="253" TextChanged="DomainChanged"
+                                                     AutomationProperties.Name="Site alan adı"/>
+                                        </Grid>
+                                    </Border>
+                                    <Border Background="#1A3850" Width="42" Height="42" CornerRadius="12" Margin="0,0,15,0">
+                                        <TextBlock Style="{StaticResource Icon}" FontSize="21" Foreground="#75C5FB" Text="&#xE774;"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Özel site" FontWeight="SemiBold" FontSize="15"/>
+                                        <TextBlock x:Name="CustomSub" Text="Tek bir HTTPS alan adı" Style="{StaticResource Caption}"
+                                                   Margin="0,2,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                        <DockPanel Margin="0,16,0,8">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Foreground="{StaticResource Mint}"
+                                    Click="ShowResults" Content="Ölçümlere git  →"/>
+                            <TextBlock Style="{StaticResource Heading}" Text="Oturum trafiği"/>
+                        </DockPanel>
+                        <Border Style="{StaticResource Panel}" Padding="21,15">
+                            <Grid Height="55">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.15*"/><ColumnDefinition Width="1.2*"/>
+                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="1.1*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Etkin bağlantı" Style="{StaticResource Caption}"/>
+                                    <TextBlock Text="0" x:Name="Count" Style="{StaticResource Metric}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="Toplam aktarım" Style="{StaticResource Caption}"/>
+                                    <TextBlock Text="0 B" x:Name="Total" Style="{StaticResource Metric}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Anlık hız" Style="{StaticResource Caption}"/>
+                                    <TextBlock Text="0 B/sn" x:Name="Speed" Style="{StaticResource Metric}"/>
+                                </StackPanel>
+                                <Grid Grid.Column="3" Margin="6,6,0,5">
+                                    <Path Stroke="#304255" StrokeDashArray="2,4" Stretch="Fill" Data="M0 0H120 M0 20H120 M0 40H120"/>
+                                    <Viewbox Stretch="Fill">
+                                        <Canvas Width="160" Height="44" ClipToBounds="True">
+                                            <Polyline x:Name="Chart" Stroke="{StaticResource Mint}" StrokeLineJoin="Round"
+                                                      StrokeThickness="2" Points="0,42 160,42"/>
+                                        </Canvas>
+                                    </Viewbox>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                    <StackPanel x:Name="Measurements" Visibility="Collapsed">
+                        <DockPanel Margin="0,0,0,17">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="JsonButton" Content="JSON kaydet" IsEnabled="False" Click="SaveReport" Margin="0,0,8,0"/>
+                                <Button x:Name="CardButton" Content="Kartı kaydet" IsEnabled="False" Click="SaveCard" Margin="0,0,8,0"/>
+                                <Button x:Name="Retry" Style="{StaticResource Accent}" Click="Repeat" Content="Yeniden ölç" IsEnabled="False"/>
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="Summary" Text="Henüz ölçüm yok" Style="{StaticResource Heading}"/>
+                                <TextBlock x:Name="Stamp" Text="Hedeflerin bağlantı kontrolleri burada görünür." Style="{StaticResource Caption}"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <Border Style="{StaticResource Panel}" Padding="19,5">
+                            <StackPanel x:Name="Rows">
+                                <StackPanel Margin="0,48" HorizontalAlignment="Center">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE9D9;" Foreground="{StaticResource Mint}" FontSize="29"/>
+                                    <TextBlock Text="Ölçümleri görmek için bir oturum başlat." Margin="0,13,0,16" Style="{StaticResource Caption}"/>
+                                    <Button Content="Hedeflere git" Click="GoHome" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Style="{StaticResource Caption}" Margin="2,16,0,0"
+                                   Text="Süreler her denemenin toplam süresidir. Kart ve JSON dosyası IP adreslerini, kullanıcı adını ve özel sitenin alan adını içermez."/>
+                    </StackPanel>
+                    <StackPanel x:Name="Options" Visibility="Collapsed">
+                        <Border Style="{StaticResource Panel}" Padding="22,18">
+                            <StackPanel>
+                                <TextBlock Text="Alan adı çözümleme" Style="{StaticResource Heading}"/>
+                            <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,15"
+                                           Text="Turna önce sistem DNS’ini dener. Bağlantı kurulamazsa seçtiğin sağlayıcıya alan adını HTTPS üzerinden sorabilir. Windows’un DNS ayarı değişmez."/>
+                                <StackPanel x:Name="DnsChoices">
+                                    <RadioButton x:Name="Cloud" IsChecked="True" GroupName="Resolver" Content="Otomatik · Cloudflare (1.1.1.1)"/>
+                                    <RadioButton x:Name="Google" GroupName="Resolver" Content="Otomatik · Google (8.8.8.8)"/>
+                                    <RadioButton x:Name="SystemOnly" GroupName="Resolver" Content="Yalnızca sistem DNS’i"/>
+                                </StackPanel>
+                                <TextBlock x:Name="OptionsHint" Margin="0,12,0,0" Style="{StaticResource Caption}" Text="Tercihler uygulama kapanana kadar saklanır."/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Panel}" Padding="22,18" Margin="0,16,0,0">
+                            <StackPanel>
+                                <TextBlock Text="Yerel vekil sunucu" Style="{StaticResource Heading}"/>
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,14"
+                                           Text="Oturum açıkken uyumlu tarayıcılarda bu otomatik yapılandırma (PAC) adresini kullanabilirsin. Diğer siteler doğrudan açılır."/>
+                                <DockPanel>
+                                    <Button x:Name="Copy" Content="Adresi kopyala" Click="CopyAddress" DockPanel.Dock="Right" IsEnabled="False"/>
+                                    <TextBlock FontFamily="Consolas" x:Name="Address" Text="http://127.0.0.1:17653/turna.pac" Foreground="{StaticResource Mint}"/>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,15,0,0"
+                                           Text="Tarayıcıya elle adres eklediysen çıkmadan önce kaldır. Turna bu ayarı kendiliğinden değiştirmez."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <StackPanel x:Name="Guide" Visibility="Collapsed">
+                        <Border Style="{StaticResource Panel}" Padding="24,20">
+                            <StackPanel>
+                                <TextBlock Text="İlk bağlantı" Style="{StaticResource Heading}"/>
+                                <TextBlock Margin="0,12,0,4" Text="1   Hedefleri seç ve oturumu başlat." FontWeight="SemiBold"/>
+                                <TextBlock Style="{StaticResource Caption}" Text="Turna önce sistem bağlantını dener. Gerektiğinde şifreli DNS’i ve ilk TLS iletisini iki kayıt ya da iki TCP yazımıyla göndermeyi sınar. Her alan adı için ayrı karar verir."/>
+                                <TextBlock Margin="0,16,0,4" Text="2   Siteyi veya Discord’u Turna içinden aç." FontWeight="SemiBold"/>
+                                <TextBlock Style="{StaticResource Caption}" Text="Web düğmesi ayrı bir Edge veya Chrome profili kullanır. Açık Discord’u önce sistem tepsisinden kapat. Turna açık uygulamalara müdahale etmez. Tüm testler doğrudan geçtiyse normal bağlantını da kullanabilirsin."/>
+                                <TextBlock Margin="0,16,0,4" Text="3   İşin bittiğinde oturumu durdur." FontWeight="SemiBold"/>
+                                <TextBlock Style="{StaticResource Caption}" Text="Turna’dan açtığın pencereleri önce kapat. Hedefleri değiştirince tarayıcı profilini yeniden aç. Sağ üstteki aşağı ok Turna’yı sistem tepsisine gizler. Çıkış, yerel bağlantıları kapatır."/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Panel}" Padding="24,20" Margin="0,16,0,0">
+                            <StackPanel>
+                                <TextBlock Text="Kapsam ve gizlilik" Style="{StaticResource Heading}"/>
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,9,0,0"
+                                           Text="Turna bir VPN değildir. IP adresini gizlemez. Yalnızca seçili HTTPS ve WSS bağlantılarını taşır. Discord ses trafiği, UDP, Roblox oyun istemcisi ve ağdaki IP engelleri kapsam dışındadır."/>
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,9,0,0"
+                                           Text="Trafik içeriği kaydedilmez. Tarayıcı çerezleri ve oturum bilgileri bilgisayarındaki ayrı profilde kalabilir. Bilgisayardaki başka programlar da açık yerel porta erişebilir."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+            <Border Grid.Row="1" x:Name="Notice" Visibility="Collapsed" VerticalAlignment="Bottom" Margin="25,0,25,18"
+                    Background="#253750" BorderThickness="1" BorderBrush="#435A73" CornerRadius="12" Padding="15,7">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Click="Dismiss" Style="{StaticResource Ghost}" Content="Kapat"/>
+                    <TextBlock x:Name="Message" Margin="0,0,12,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

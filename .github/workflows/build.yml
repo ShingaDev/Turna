@@ -1,0 +1,26 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build Turna.slnx -c Release
+      - run: dotnet run --project tests/Turna.Tests -c Release --no-build
+      - run: dotnet run --project tools/Turna.Preview -c Release
+      - shell: pwsh
+        run: ./scripts/package.ps1

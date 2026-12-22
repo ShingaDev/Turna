@@ -1,0 +1,127 @@
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using Turna.Core;
+
+internal static partial class Suite
+{
+    // Only the test assembly can supply a local destination.
+    private sealed class LocalDialer(int port) : IDialer
+    {
+        public async ValueTask<Stream> OpenAsync(string host, Route route, CancellationToken ct)
+        {
+            var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            await socket.ConnectAsync(IPAddress.Loopback, port, ct);
+            return new NetworkStream(socket, true);
+        }
+    }
+
+    private static async Task<string> Request(int port, string request)
+    {
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, port);
+        using var reader = new StreamReader(client.GetStream());
+        await client.GetStream().WriteAsync(Encoding.ASCII.GetBytes(request + "\r\n\r\n"));
+        return await reader.ReadToEndAsync();
+    }
+
+    private static async Task NetworkTests()
+    {
+        var scope = new Scope(false, false, "example.com");
+        await Test("PAC limited to loopback origin, selected host and HTTPS/WSS", async () =>
+        {
+            await using var proxy = new Session(scope, Resolver.Google, 0, new NoDial(), Ready);
+            proxy.Start();
+            var pac = await Request(proxy.Port, $"GET /turna.pac HTTP/1.1\r\nHost: 127.0.0.1:{proxy.Port}");
+            Require(pac.StartsWith("HTTP/1.1 200") && pac.Contains("host==='example.com'")
+                && !pac.Contains("discord.com") && pac.Contains("https|wss") && pac.Contains("DIRECT"));
+            var bad = await Request(proxy.Port, "GET /turna.pac HTTP/1.1\r\nHost: attacker.example");
+            Require(bad.StartsWith("HTTP/1.1 403"));
+        });
+        await Test("Out-of-scope and oversized requests denied before DNS", async () =>
+        {
+            await using var proxy = new Session(scope, Resolver.SystemOnly, 0, new NoDial(), Ready);
+            proxy.Start();
+            var denied = await Request(proxy.Port, "CONNECT evil.example.com:443 HTTP/1.1");
+            Require(denied.StartsWith("HTTP/1.1 403"));
+            string big = await Request(proxy.Port, new string('X', 8189));
+            Require(big.StartsWith("HTTP/1.1 400") && proxy.Traffic.Opened == 0);
+        });
+        await Test("Port conflicts fail closed and shutdown releases the port", async () =>
+        {
+            await using var a = new Session(scope, Resolver.SystemOnly, 0);
+            a.Start();
+            int port = a.Port;
+            await using var b = new Session(scope, Resolver.SystemOnly, port);
+            Reject<SocketException>(b.Start);
+            await a.DisposeAsync();
+            await using var c = new Session(scope, Resolver.SystemOnly, port);
+            c.Start();
+            Require(c.Port == port);
+        });
+        await Test("Failed route produces HTTP 502 and no upstream stream", async () =>
+        {
+            await using var proxy = new Session(scope, Resolver.SystemOnly, 0, new NoDial(),
+                (_, r, _) => Task.FromResult(new Attempt(r, Outcome.Dns, 2)));
+            proxy.Start();
+            var response = await Request(proxy.Port, "CONNECT example.com:443 HTTP/1.1");
+            Require(response.StartsWith("HTTP/1.1 502") && proxy.Traffic.Failed == 1);
+        });
+        await Test("Invalid certificate never accepted by TLS check", async () =>
+        {
+            using var server = new TcpListener(IPAddress.Loopback, 0);
+            server.Start();
+            var port = ((IPEndPoint)server.LocalEndpoint).Port;
+            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var request = new CertificateRequest("CN=local.test", key, HashAlgorithmName.SHA256);
+            using var temporary = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1));
+            // Schannel needs a certificate with a key handle it can open on Windows.
+            using var cert = X509CertificateLoader.LoadPkcs12(temporary.Export(X509ContentType.Pfx), null);
+            var probe = new Probes(new LocalDialer(port));
+            var attempt = probe.MeasureAsync(new Target(Service.Custom, "example.com", Check: Check.Tls), Route.Direct, default);
+            using var tcp = await server.AcceptTcpClientAsync();
+            using var ssl = new SslStream(tcp.GetStream());
+            try { await ssl.AuthenticateAsServerAsync(cert); }
+            catch (Exception e) when (e is AuthenticationException or IOException) { tcp.Close(); }
+            var rejected = await attempt;
+            if (rejected.Outcome != Outcome.Certificate)
+                throw new InvalidOperationException($"Expected certificate rejection, got {rejected}.");
+        });
+        await Test("CONNECT full duplex, split header, byte counters and stop while connected", async () =>
+        {
+            using var server = new TcpListener(IPAddress.Loopback, 0);
+            server.Start();
+            int port = ((IPEndPoint)server.LocalEndpoint).Port;
+            await using var proxy = new Session(scope, Resolver.SystemOnly, 0, new LocalDialer(port), Ready);
+            proxy.Start();
+            using var local = new TcpClient();
+            await local.ConnectAsync(IPAddress.Loopback, proxy.Port);
+            var stream = local.GetStream();
+            await stream.WriteAsync("CONNECT exa"u8.ToArray());
+            await stream.WriteAsync("mple.com:443 HTTP/1.1\r\n\r\n"u8.ToArray());
+            using var remote = await server.AcceptTcpClientAsync();
+            var other = remote.GetStream();
+            var head = new byte["HTTP/1.1 200 Connection Established\r\n\r\n"u8.Length];
+            await stream.ReadExactlyAsync(head);
+            Require(Encoding.ASCII.GetString(head).StartsWith("HTTP/1.1 200"));
+            async Task Send(Stream from, Stream to, int seed)
+            {
+                var data = new byte[256 * 1024];
+                new Random(seed).NextBytes(data);
+                var received = new byte[data.Length];
+                var reading = to.ReadExactlyAsync(received);
+                await from.WriteAsync(data);
+                await reading;
+                Require(data.SequenceEqual(received));
+            }
+            await Task.WhenAll(Send(stream, other, 1), Send(other, stream, 2));
+            Require(proxy.Traffic.Active == 1 && proxy.Traffic.Bytes == 524288);
+            await proxy.DisposeAsync();
+            Require(proxy.Traffic.Active == 0 && await stream.ReadAsync(new byte[1]) == 0);
+        });
+    }
+}
