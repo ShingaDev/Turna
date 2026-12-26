@@ -2,7 +2,7 @@
 
 Turna launches Discord and reports when the updater, app and gateway respond. It checks each destination independently and refreshes the selected routes when the network changes.
 
-[Windows x64 releases](https://github.com/ShingaDev/Turna/releases) · [Türkçe](../README.md) · [MIT](../LICENSE)
+[Download for Windows x64](https://github.com/ShingaDev/Turna/releases/download/v0.3.0-preview.1/Turna-0.3.0-preview.1-win-x64.zip) · [Release and checksum](https://github.com/ShingaDev/Turna/releases/tag/v0.3.0-preview.1) · [Türkçe](../README.md) · [MIT](../LICENSE)
 
 ![Turna connection screen](images/home.png)
 

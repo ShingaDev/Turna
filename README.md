@@ -3,7 +3,8 @@
   <h1>Turna</h1>
   <p>Windows için Discord başlatıcısı ve bağlantı denetimi</p>
   <p>
-    <strong><a href="https://github.com/ShingaDev/Turna/releases">Windows x64 sürümleri</a></strong>
+    <strong><a href="https://github.com/ShingaDev/Turna/releases/download/v0.3.0-preview.1/Turna-0.3.0-preview.1-win-x64.zip">Windows x64 için indir</a></strong>
+    &nbsp; · &nbsp; <a href="https://github.com/ShingaDev/Turna/releases/tag/v0.3.0-preview.1">Sürüm ve SHA-256</a>
     &nbsp; · &nbsp; <a href="docs/DISCORD.md">Masaüstü rehberi</a>
     &nbsp; · &nbsp; <a href="docs/EN.md">English</a>
     &nbsp; · &nbsp; <a href="LICENSE">MIT</a>
