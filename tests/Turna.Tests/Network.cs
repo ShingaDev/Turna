@@ -87,6 +87,29 @@ internal static partial class Suite
             await proxy.DisposeAsync();
             Require(proxy.Desktop == new DesktopTraffic(1, 0, 0, 1, 0, 0));
         });
+        await Test("Network refresh preserves an established connection and still relays data both ways", async () =>
+        {
+            using var server = new TcpListener(IPAddress.Loopback, 0);
+            server.Start();
+            var dialer = new LocalDialer(((IPEndPoint)server.LocalEndpoint).Port);
+            await using var proxy = new Session(new Scope(false, false, "example.com"), Resolver.SystemOnly, 0, dialer, Ready);
+            proxy.Start();
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, proxy.Port);
+            var local = client.GetStream();
+            await local.WriteAsync("CONNECT example.com:443 HTTP/1.1\r\n\r\n"u8.ToArray());
+            using var accepted = await server.AcceptTcpClientAsync();
+            var remote = accepted.GetStream();
+            await local.ReadExactlyAsync(new byte["HTTP/1.1 200 Connection Established\r\n\r\n"u8.Length]);
+            await proxy.CheckAsync(refresh: true);
+            var bytes = new byte[4];
+            await local.WriteAsync("ping"u8.ToArray());
+            await remote.ReadExactlyAsync(bytes);
+            Require(bytes.AsSpan().SequenceEqual("ping"u8));
+            await remote.WriteAsync("pong"u8.ToArray());
+            await local.ReadExactlyAsync(bytes);
+            Require(bytes.AsSpan().SequenceEqual("pong"u8) && proxy.Traffic.Active == 1);
+        });
         await Test("Voice port requires Discord scope, not just an exact host", async () =>
         {
             const string name = "eu.discord.media";
@@ -114,9 +137,11 @@ internal static partial class Suite
                 var head = new byte["HTTP/1.1 200 Connection Established\r\n\r\n"u8.Length];
                 await stream.ReadExactlyAsync(head);
                 Require(head.AsSpan().StartsWith("HTTP/1.1 200 "u8) && dialer.LastPort == port && ports.Contains(port));
+                Require(proxy.Voice.Opened == (port == 443 ? 0 : 1));
                 await remote.GetStream().WriteAsync("abc"u8.ToArray());
                 var bytes = new byte[3];
                 await stream.ReadExactlyAsync(bytes);
+                for (int i = 0; i < 100 && proxy.Voice.Opened != (port == 443 ? 1 : 2); i++) await Task.Delay(5);
                 Require(bytes.AsSpan().SequenceEqual("abc"u8) && proxy.Voice.Active >= 1);
             }
             await proxy.DisposeAsync();

@@ -99,11 +99,16 @@ public partial class MainWindow
         left.Children.Add(new TextBlock { Text = TitleFor(result.Target), FontWeight = FontWeights.SemiBold });
         left.Children.Add(new TextBlock
         {
-            Text = result.Last.TransportOk ? PathFor(result.Selected.Route) : "Çalışan yol bulunamadı",
+            Text = !result.Last.TransportOk ? "Bağlantı kurulamadı" : result.Selected.Route switch
+            {
+                Route.Direct => "Sistem DNS’i",
+                Route.SystemSplit or Route.SystemRecords => "Sistem DNS’i · Otomatik",
+                _ => "Şifreli DNS · Otomatik"
+            },
             Style = (Style)FindResource("Caption")
         });
         heading.Children.Add(left);
-        var detail = new StackPanel { Margin = new Thickness(28, 0, 0, 12) };
+        var detail = new StackPanel { Margin = new Thickness(31, 0, 8, 12) };
         foreach (var score in result.Choices.OrderByDescending(c => c.Route == result.Selected.Route)
                      .ThenByDescending(c => c.Successes).ThenBy(c => c.MedianMilliseconds))
         {
@@ -120,13 +125,19 @@ public partial class MainWindow
             foreach (var a in result.Attempts)
                 detail.Children.Add(new TextBlock { Text = $"{PathFor(a.Route)}   ·   {OutcomeFor(a)}   ·   {a.Milliseconds} ms",
                     Style = (Style)FindResource("Caption") });
+        if (!result.Ready)
+            detail.Children.Add(new TextBlock
+            {
+                Text = Diagnosis.Suggest(result), Style = (Style)FindResource("Caption"),
+                Margin = new Thickness(0, 6, 0, 2), Foreground = ColorOf("Amber")
+            });
         var cell = new Expander
         {
             Header = heading, Content = detail, Foreground = ColorOf("Text"),
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            BorderThickness = new Thickness(0), IsExpanded = !result.Ready
+            BorderThickness = new Thickness(0)
         };
-        cell.SizeChanged += (_, _) => heading.Width = Math.Max(0, cell.ActualWidth - 32);
+        System.Windows.Automation.AutomationProperties.SetName(cell, TitleFor(result.Target));
         if (Rows.Children.Count != 0) Rows.Children.Add(new Border { Background = ColorOf("Line"), Height = 1 });
         Rows.Children.Add(cell);
     }
@@ -137,6 +148,9 @@ public partial class MainWindow
         foreach (var result in results) AddMeasurement(result);
         Summary.Text = $"{results.Count(r => r.Ready)}/{results.Length} kontrol geçti";
         Stamp.Text = $"Son ölçüm  ·  {DateTime.Now:HH:mm:ss}";
+        var failed = results.FirstOrDefault(r => !r.Ready);
+        Trouble.Visibility = VisibleWhen(failed != null);
+        Suggestion.Text = failed == null ? "" : $"{TitleFor(failed.Target)}  ·  {Diagnosis.Suggest(failed)}";
         JsonButton.IsEnabled = CardButton.IsEnabled = true;
     }
 
@@ -145,16 +159,18 @@ public partial class MainWindow
     private void Save(bool card)
     {
         if (results.Length == 0) return;
+        var snapshot = results;
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
             FileName = $"Turna-{DateTime.Now:yyyyMMdd-HHmmss}",
             Filter = card ? "Ölçüm kartı (*.png)|*.png" : "Ölçüm raporu (*.json)|*.json"
         };
         if (dialog.ShowDialog(this) != true) return;
+        if (snapshot != results) { ShowNotice("Ölçümler değişti. Yeni sonuçları gözden geçirip tekrar kaydet."); return; }
         try
         {
             if (card) WriteCard(dialog.FileName);
-            else File.WriteAllText(dialog.FileName, Report.Export(results, provider, externalTool));
+            else File.WriteAllText(dialog.FileName, Report.Export(results, provider));
             ShowNotice("Rapor bilgisayarına kaydedildi.");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -192,8 +208,7 @@ public partial class MainWindow
                 y += 56;
                 dc.DrawLine(new Pen(ColorOf("Line"), 1), new Point(32, y - 17), new Point(788, y - 17));
             }
-            string note = externalTool ? "Başka bir ağ aracı açık" : "Özel alan adı ve IP adresleri gizli";
-            Label($"Turna v0.2.0   ·   Son kontrol süreleri   ·   {note}", 32, y + 4, 14, "Muted");
+            Label($"Turna {BuildNumber.Text}   ·   Son kontrol süreleri   ·   Özel alan adı ve IP adresleri gizli", 32, y + 4, 14, "Muted");
         }
         var png = new RenderTargetBitmap(1640, height * 2, 192, 192, PixelFormats.Pbgra32);
         png.Render(visual);

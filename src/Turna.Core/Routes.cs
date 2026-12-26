@@ -4,24 +4,27 @@ using System.Diagnostics;
 namespace Turna.Core;
 
 internal sealed class Routes(Scope scope, Resolver resolver, IDialer dialer,
-    Func<Target, Route, CancellationToken, Task<Attempt>> measure, CancellationToken lifetime)
+    Func<Target, Route, CancellationToken, Task<Attempt>> measure, CancellationToken lifetime) : IDisposable
 {
+    // Swapping networks only cancels pending discovery. Established streams use the session token.
+    private readonly object network = new();
+    private CancellationTokenSource? discovery = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
     private sealed record Slot(long Expires, Lazy<Task<Result>> Value);
     private readonly ConcurrentDictionary<(string Host, int Port), Slot> entries = new();
     private readonly SemaphoreSlim checks = new(8, 8);
     private readonly Dictionary<(string Host, int Port), Target> known =
         scope.Targets.ToDictionary(t => (t.Host, t.Port));
 
-    private async Task<Attempt> ProbeAsync(Target target, Route route, int timeout = 6000)
+    private async Task<Attempt> ProbeAsync(Target target, Route route, CancellationToken ct, int timeout = 6000)
     {
-        await checks.WaitAsync(lifetime).ConfigureAwait(false);
+        await checks.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            using var budget = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
             budget.CancelAfter(timeout);
             var watch = Stopwatch.StartNew();
             try { return await measure(target, route, budget.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException) when (budget.IsCancellationRequested && !lifetime.IsCancellationRequested)
+            catch (OperationCanceledException) when (budget.IsCancellationRequested && !ct.IsCancellationRequested)
             {
                 return new(route, Outcome.Timeout, watch.ElapsedMilliseconds);
             }
@@ -30,7 +33,7 @@ internal sealed class Routes(Scope scope, Resolver resolver, IDialer dialer,
     }
 
     // Do not multiply GETs to arbitrary user sites or probe every subresource for speed.
-    private async Task<Result> FirstAsync(Target target)
+    private async Task<Result> FirstAsync(Target target, CancellationToken ct)
     {
         var attempts = new List<Attempt>();
         Route[] routes = resolver == Resolver.SystemOnly
@@ -41,7 +44,7 @@ internal sealed class Routes(Scope scope, Resolver resolver, IDialer dialer,
         {
             if ((route is Route.SystemSplit or Route.SystemRecords && attempts[0].Outcome == Outcome.Dns)
                 || (route is Route.SecureSplit or Route.SecureRecords && attempts[^1].Outcome == Outcome.Dns)) continue;
-            var attempt = await ProbeAsync(target, route).ConfigureAwait(false);
+            var attempt = await ProbeAsync(target, route, ct).ConfigureAwait(false);
             attempts.Add(attempt);
             if (attempt.TransportOk) break;
         }
@@ -56,7 +59,7 @@ internal sealed class Routes(Scope scope, Resolver resolver, IDialer dialer,
         return new(group.Key, n, group.Count(), median);
     }
 
-    private async Task<Result> CompareAsync(Target target, bool voice)
+    private async Task<Result> CompareAsync(Target target, bool voice, CancellationToken ct)
     {
         // Compare identical, certificate-validated TLS checks. Only the winning route
         // needs a real GET or WebSocket upgrade unless its transport subsequently fails.
@@ -65,7 +68,7 @@ internal sealed class Routes(Scope scope, Resolver resolver, IDialer dialer,
         int limit = voice ? 1000 : 2500;
         async Task RoundAsync(IEnumerable<Route> routes)
         {
-            var batch = await Task.WhenAll(routes.Select(r => ProbeAsync(tls, r, limit))).ConfigureAwait(false);
+            var batch = await Task.WhenAll(routes.Select(r => ProbeAsync(tls, r, ct, limit))).ConfigureAwait(false);
             attempts.AddRange(batch);
             var best = attempts.Where(a => a.Outcome == Outcome.Ready).Select(a => a.Milliseconds).DefaultIfEmpty(limit).Min();
             limit = (int)Math.Clamp(3 * best, 400, limit);
@@ -107,7 +110,7 @@ internal sealed class Routes(Scope scope, Resolver resolver, IDialer dialer,
                     Choices = choices, Selected = attempts.Last(a => a.Route == candidate.Route)
                 };
 
-            var validation = await ProbeAsync(target, candidate.Route).ConfigureAwait(false);
+            var validation = await ProbeAsync(target, candidate.Route, ct).ConfigureAwait(false);
             attempts.Add(validation);
             // An HTTP error is a server response. A different route won't fix it.
             if (validation.TransportOk) break;
@@ -115,7 +118,7 @@ internal sealed class Routes(Scope scope, Resolver resolver, IDialer dialer,
         return new(target, attempts) { Choices = choices };
     }
 
-    private Slot FindSlot((string Host, int Port) key, long now)
+    private Slot FindSlot((string Host, int Port) key, long now, CancellationToken ct)
     {
         if (entries.TryGetValue(key, out var cached) && cached.Expires > now) return cached;
         if (entries.Count > 512)
@@ -125,7 +128,7 @@ internal sealed class Routes(Scope scope, Resolver resolver, IDialer dialer,
         bool voice = scope.HasDiscord && Scope.IsVoiceHost(key.Host);
         var target = known.GetValueOrDefault(key) ?? new Target(Service.Custom, key.Host, Check: Check.Tls, Port: key.Port);
         var fresh = new Slot(now + 300_000, new(() => voice || target.Service != Service.Custom
-            ? CompareAsync(target, voice) : FirstAsync(target)));
+            ? CompareAsync(target, voice, ct) : FirstAsync(target, ct)));
         return entries.AddOrUpdate(key, fresh, (_, old) => old.Expires <= now ? fresh : old);
     }
 
@@ -135,7 +138,12 @@ internal sealed class Routes(Scope scope, Resolver resolver, IDialer dialer,
         ct.ThrowIfCancellationRequested();
         var key = (host, port);
         long now = Environment.TickCount64;
-        var slot = FindSlot(key, now);
+        Slot slot;
+        lock (network)
+        {
+            ObjectDisposedException.ThrowIf(discovery == null, this);
+            slot = FindSlot(key, now, discovery.Token);
+        }
         var pending = slot.Value.Value;
         Result result;
         try { result = await pending.WaitAsync(ct).ConfigureAwait(false); }
@@ -159,6 +167,34 @@ internal sealed class Routes(Scope scope, Resolver resolver, IDialer dialer,
             Forget(host, port);
             throw;
         }
+    }
+
+    internal void ResetNetwork()
+    {
+        CancellationTokenSource previous;
+        lock (network)
+        {
+            ObjectDisposedException.ThrowIf(discovery == null, this);
+            previous = discovery;
+            discovery = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+            dialer.ResetNetwork();
+            entries.Clear();
+        }
+        previous.Cancel();
+        previous.Dispose();
+    }
+
+    public void Dispose()
+    {
+        CancellationTokenSource? previous;
+        lock (network)
+        {
+            previous = discovery;
+            discovery = null;
+            entries.Clear();
+        }
+        previous?.Cancel();
+        previous?.Dispose();
     }
 
     internal void Forget(string host, int port = 443) => entries.TryRemove((host, port), out _);

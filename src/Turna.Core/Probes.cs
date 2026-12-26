@@ -28,13 +28,12 @@ public sealed record Result(Target Target, IReadOnlyList<Attempt> Attempts)
 public static class Report
 {
     // Build a new object from an allowlist. Never export a URL, error message, IP, or custom host.
-    public static string Export(IEnumerable<Result> results, Resolver resolver, bool? otherToolDetected = null)
+    public static string Export(IEnumerable<Result> results, Resolver resolver)
     {
         var data = new
         {
-            schema = 1,
+            schema = 2,
             resolver,
-            otherToolDetected,
             targets = results.Select(r => new
             {
                 service = r.Target.Service,

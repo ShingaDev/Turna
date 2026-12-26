@@ -10,6 +10,7 @@ internal sealed class TcpFailure : IOException;
 
 internal interface IDialer
 {
+    void ResetNetwork() { }
     ValueTask<Stream> OpenAsync(string host, Route route, CancellationToken ct, int port = 443);
 }
 
@@ -17,7 +18,10 @@ internal sealed class Dialer : IDialer, IDisposable
 {
     private readonly HttpClient? doh;
     private readonly record struct Entry(long Until, IPAddress[] Addresses);
-    private readonly ConcurrentDictionary<(string, bool), Entry> cache = new();
+    private ConcurrentDictionary<(string, bool), Entry> currentCache = new();
+
+    // An in-flight DNS response from the previous network must not refill the new cache.
+    public void ResetNetwork() => Interlocked.Exchange(ref currentCache, new());
 
     public Dialer(Resolver resolver)
     {
@@ -42,6 +46,7 @@ internal sealed class Dialer : IDialer, IDisposable
     public async ValueTask<Stream> OpenAsync(string host, Route route, CancellationToken ct, int port = 443)
     {
         var encrypted = route is Route.SecureDns or Route.SecureSplit or Route.SecureRecords;
+        var cache = Volatile.Read(ref currentCache);
         var key = (host, encrypted);
         if (!cache.TryGetValue(key, out var entry) || entry.Until <= Environment.TickCount64)
         {

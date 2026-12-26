@@ -9,6 +9,11 @@ try {
     $zip = Join-Path $out "Turna-$version-win-x64.zip"
     dotnet publish src/Turna -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o $stage
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
+    $exe = Join-Path $stage 'Turna.exe'
+    $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -WindowStyle Hidden -PassThru
+    if (!$test.WaitForExit(45000)) { throw "Package check timed out" }
+    if ($test.ExitCode -ne 0) { throw "Package check failed ($($test.ExitCode))" }
+    Write-Output "PASS: packaged window, local browser and desktop profiles, helper handshake"
     $data = Get-Content -Raw -LiteralPath 'src/Turna/obj/project.assets.json' | ConvertFrom-Json -AsHashtable
     $nuget = $data.packageFolders.Keys | Select-Object -First 1
     $runtime = $data.project.frameworks.Values.downloadDependencies |

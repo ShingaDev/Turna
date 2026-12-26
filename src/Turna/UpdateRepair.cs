@@ -21,7 +21,7 @@ public partial class MainWindow
             repairStop.Cancel();
             return;
         }
-        if (session == null || checking || comparisonStop != null || restoring || closing) return;
+        if (session == null || checking || stale || offline || qualityStop != null || restoring || closing) return;
         repairTask = RepairAsync(session);
         await repairTask;
     }
@@ -31,6 +31,7 @@ public partial class MainWindow
         string? error = null;
         using var cancel = new CancellationTokenSource();
         repairStop = cancel;
+        RefreshQualityControls();
         RestoreButton.IsEnabled = Retry.IsEnabled = false;
         RepairButton.Content = "İptal et";
         RepairTitle.Text = "Yerel bağlantı hazırlanıyor";
@@ -54,7 +55,7 @@ public partial class MainWindow
             repairStart = healthySince = null;
             repairStop = null;
             RestoreButton.IsEnabled = true;
-            Retry.IsEnabled = RepairButton.IsEnabled = !closing;
+            UpdateControls();
             RepairButton.Content = "Geçici onarımı başlat";
             RepairTitle.Text = error ?? "Discord güncellemede takıldı mı?";
             RepairTitle.TextWrapping = TextWrapping.Wrap;

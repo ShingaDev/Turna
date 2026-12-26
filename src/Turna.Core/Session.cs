@@ -44,6 +44,8 @@ public sealed partial class Session : IAsyncDisposable
     }
 
     public int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
+    public bool IncludesDiscord => scope.HasDiscord;
+    internal CancellationToken Lifetime => stop.Token;
     public string PacUrl => $"http://127.0.0.1:{Port}/turna.pac";
     public VoiceTraffic Voice => new(Volatile.Read(ref voiceActive), Interlocked.Read(ref voiceOpened),
         Interlocked.Read(ref voiceFailed));
@@ -53,12 +55,18 @@ public sealed partial class Session : IAsyncDisposable
     public Traffic Traffic => new(Volatile.Read(ref active), Interlocked.Read(ref opened),
         Interlocked.Read(ref bytes), Interlocked.Read(ref failed));
 
+    public void InvalidateNetwork()
+    {
+        ObjectDisposedException.ThrowIf(disposed != 0, this);
+        routes.ResetNetwork();
+    }
+
     public async Task<Result[]> CheckAsync(IProgress<Result>? progress = null, bool refresh = false)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
+        if (refresh) InvalidateNetwork();
         return await Task.WhenAll(scope.Targets.Select(async target =>
         {
-            if (refresh) routes.Forget(target.Host);
             var result = await routes.ResolveAsync(target.Host, stop.Token).ConfigureAwait(false);
             progress?.Report(result);
             return result;
@@ -156,7 +164,7 @@ public sealed partial class Session : IAsyncDisposable
     {
         using var owner = client;
         using var handshake = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        bool connected = false, voice = false, gateway = false;
+        bool connected = false, voice = false, voiceReplied = false, gateway = false;
         try
         {
             client.NoDelay = true;
@@ -221,15 +229,17 @@ public sealed partial class Session : IAsyncDisposable
                 connected = true;
                 Interlocked.Increment(ref active);
                 Interlocked.Increment(ref opened);
-                if (voice)
-                {
-                    Interlocked.Increment(ref voiceActive);
-                    Interlocked.Increment(ref voiceOpened);
-                }
                 using var pair = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 var up = TransferAsync(stream, remote, pair.Token);
                 void OnReply()
                 {
+                    if (voice)
+                    {
+                        voiceReplied = true;
+                        Interlocked.Increment(ref voiceActive);
+                        Interlocked.Increment(ref voiceOpened);
+                    }
+                    if (!desktopOnly) return;
                     switch (target.Host)
                     {
                         case "updates.discord.com": Interlocked.Increment(ref updateReplies); break;
@@ -242,7 +252,7 @@ public sealed partial class Session : IAsyncDisposable
                             break;
                     }
                 }
-                var down = TransferAsync(remote, stream, pair.Token, desktopOnly ? OnReply : null);
+                var down = TransferAsync(remote, stream, pair.Token, desktopOnly || voice ? OnReply : null);
                 var done = await Task.WhenAny(up, down).ConfigureAwait(false);
                 if (done.IsFaulted || done == down) pair.Cancel();
                 else pair.CancelAfter(TimeSpan.FromSeconds(3));
@@ -254,7 +264,8 @@ public sealed partial class Session : IAsyncDisposable
         finally
         {
             if (connected) Interlocked.Decrement(ref active);
-            if (connected && voice) Interlocked.Decrement(ref voiceActive);
+            if (voiceReplied) Interlocked.Decrement(ref voiceActive);
+            else if (connected && voice && !ct.IsCancellationRequested) Interlocked.Increment(ref voiceFailed);
             if (gateway) Interlocked.Decrement(ref activeGateways);
         }
     }
@@ -291,6 +302,7 @@ public sealed partial class Session : IAsyncDisposable
         }
         finally
         {
+            routes.Dispose();
             (dialer as IDisposable)?.Dispose();
             stop.Dispose();
         }

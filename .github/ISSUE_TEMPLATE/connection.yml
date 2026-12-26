@@ -10,7 +10,7 @@ body:
     id: version
     attributes:
       label: Turna ve Windows sürümleri
-      placeholder: "0.2.0-preview.1 / Windows 11"
+      placeholder: "0.3.0-preview.1 / Windows 11"
     validations:
       required: true
   - type: dropdown
@@ -24,6 +24,8 @@ body:
         - Discord web
         - Roblox web
         - Özel site
+        - Ağ değişiminde yeniden ölçüm
+        - Performans testi
         - Diğer
     validations:
       required: true
@@ -31,7 +33,7 @@ body:
     id: state
     attributes:
       label: Son görünen durum
-      placeholder: "Örneğin Güncelleme yanıtı yok veya Discord geçidi açık"
+      placeholder: "Örneğin Güncelleyiciden yanıt yok veya Discord geçidi açık"
   - type: textarea
     id: actual
     attributes:

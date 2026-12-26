@@ -1,144 +1,231 @@
 using System.IO;
-using System.Net.Sockets;
+using System.Net.Http;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using Turna.Core;
 
 namespace Turna;
 
 public partial class MainWindow
 {
-    private CancellationTokenSource? comparisonStop;
-    private readonly Dictionary<ComparisonMode, ComparisonResult> comparisons = [];
-    private Resolver SelectedResolver => SystemOnly.IsChecked == true ? Resolver.SystemOnly :
-        Google.IsChecked == true ? Resolver.Google : Resolver.Cloudflare;
+    private CancellationTokenSource? qualityStop;
+    private readonly List<TransferRun> recent = [];
+    private readonly List<TransferSample> samples = [];
+    private static readonly Brush PoolColor = new SolidColorBrush(Color.FromRgb(130, 185, 255));
 
-    private void ShowComparisonRows()
+    private bool CanMeasure => session?.IncludesDiscord == true;
+    private static string Duration(double? value) => value is double ms ? $"{ms:0.#} ms" : "—";
+
+    private void RefreshQualityControls()
     {
-        ComparisonRows.Children.Clear();
-        foreach (var mode in Enum.GetValues<ComparisonMode>())
-        {
-            comparisons.TryGetValue(mode, out var result);
-            var row = new Grid { Margin = new Thickness(0, 11, 0, 11) };
-            foreach (var width in new[] { 1.2, 1, 1 })
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(95) });
-
-            void Cell(int index, string text, string caption)
-            {
-                var box = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-                box.Children.Add(new TextBlock
-                {
-                    Text = text, FontWeight = FontWeights.SemiBold, FontSize = 15,
-                    Foreground = ColorOf(index == 0 || result == null ? "Text" : "Mint")
-                });
-                box.Children.Add(new TextBlock
-                {
-                    Text = caption, FontSize = 12, Foreground = ColorOf("Muted"),
-                    Margin = new Thickness(0, 4, 0, 0)
-                });
-                Grid.SetColumn(box, index);
-                row.Children.Add(box);
-            }
-
-            void Metric(int index, ComparisonStats? stats)
-            {
-                string main = stats?.MedianMs is { } ms ? $"{ms:0.00} ms" : "—";
-                string extra = stats == null ? "" : stats.P95Ms is { } p95 ?
-                    $"P95 {p95:0.0} ms  ·  {stats.Successful}/{stats.Total}" : $"0/{stats.Total} başarılı";
-                Cell(index, main, extra);
-            }
-
-            Cell(0, mode.ToString(), result == null ? "Ölçülmedi" : result.StartedAt.ToString("dd.MM  ·  HH:mm:ss"));
-            row.ToolTip = result?.Engine;
-            Metric(1, result?.Fresh);
-            Metric(2, result?.Pooled);
-            var run = new Button { Content = result == null ? "Ölç" : "Tekrar ölç", VerticalAlignment = VerticalAlignment.Center };
-            System.Windows.Automation.AutomationProperties.SetName(run, $"{mode} ölç");
-            run.Click += async (_, _) => await CompareAsync(mode);
-            Grid.SetColumn(run, 3);
-            row.Children.Add(run);
-            ComparisonRows.Children.Add(new Border { Background = ColorOf("Line"), Height = 1 });
-            ComparisonRows.Children.Add(row);
-        }
-        SaveComparison.IsEnabled = comparisons.Count > 0 && comparisonStop == null;
+        bool running = qualityStop != null;
+        StartQuality.Visibility = VisibleWhen(!running);
+        CancelQuality.Visibility = VisibleWhen(running);
+        StartQuality.IsEnabled = !running && !checking && repairStop == null && !stopping && !closing &&
+            voiceStop == null && !offline && !stale && !queuedRefresh;
+        StartQuality.Content = CanMeasure ? "Testi başlat" : "Bağlantıya git";
+        SaveQuality.IsEnabled = !running && recent.Count != 0;
+        ClearQuality.IsEnabled = !running && recent.Count != 0;
+        if (!running && recent.Count == 0 && samples.Count == 0)
+            QualityStatus.Text = CanMeasure ? "24 istek  ·  12 tur" : "Discord’u seçip bir oturum başlat.";
+        VoiceCheck.IsEnabled = !running && voiceStop == null && !closing && !offline;
     }
 
-    internal async Task CompareAsync(ComparisonMode mode)
+    private void ResetQuality()
     {
-        if (comparisonStop != null || closing) return;
-        if (checking || repairStop != null || voiceStop != null || (session != null && (mode != ComparisonMode.Turna || Discord.IsChecked != true)))
+        recent.Clear();
+        samples.Clear();
+        QualityHistory.Children.Clear();
+        QualityHistory.Children.Add(new TextBlock
         {
-            RunLabel.Text = "Devam eden işlem var";
-            RunDetail.Text = "Önce diğer testi bitir ve açık Turna oturumunu durdur.";
-            return;
-        }
-        using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        comparisonStop = stop;
-        ComparisonRows.IsEnabled = SaveComparison.IsEnabled = VoiceCheck.IsEnabled = false;
-        CancelComparison.Visibility = RunProgress.Visibility = Visibility.Visible;
-        RunProgress.Value = 0;
-        RunLabel.Text = $"{mode}  ·  Ön kontrol";
-        RunDetail.Text = "Etkin ağ araçları ve örnek görsel denetleniyor.";
+            Text = "Son üç test uygulama kapanana kadar burada kalır.",
+            Style = (Style)FindResource("Caption"), Margin = new Thickness(0, 6, 0, 6)
+        });
+        UpdateSamples();
+        RefreshQualityControls();
+    }
+
+    private void ClearTests(object sender, RoutedEventArgs e)
+    {
+        if (qualityStop == null) ResetQuality();
+    }
+
+    private void CancelTest(object sender, RoutedEventArgs e) => qualityStop?.Cancel();
+
+    private async void StartTest(object sender, RoutedEventArgs e)
+    {
+        if (!CanMeasure) ChangePage(HomeNav);
+        else await MeasureQualityAsync();
+    }
+
+    internal async Task MeasureQualityAsync()
+    {
+        if (session is not { IncludesDiscord: true } current || !StartQuality.IsEnabled || qualityStop != null) return;
+        using var cancel = new CancellationTokenSource();
+        qualityStop = cancel;
+        samples.Clear();
+        QualityStatus.Text = "İlk bağlantı kuruluyor…";
         UpdateControls();
+        UpdateSamples();
+        Dismiss();
+        var progress = new Progress<TransferSample>(sample =>
+        {
+            if (qualityStop != cancel || cancel.IsCancellationRequested || current != session) return;
+            samples.Add(sample);
+            QualityStatus.Text = $"Ölçülüyor  ·  {sample.Index}/{sample.Total} istek";
+            UpdateSamples();
+        });
         try
         {
-            await using var temporary = mode == ComparisonMode.Turna && session == null
-                ? new Session(new Scope(true, false, null), SelectedResolver, 0) : null;
-            temporary?.Start();
-            var progress = new Progress<ComparisonProgress>(p =>
-            {
-                if (comparisonStop != stop) return;
-                RunProgress.Value = 100d * p.Completed / p.Total;
-                RunLabel.Text = $"{mode}  ·  {p.Completed} / {p.Total}";
-                RunDetail.Text = (p.Reuse ? "Aynı istemci" : "Yeni bağlantı") +
-                    (p.Milliseconds is { } ms ? $"  ·  {ms:0.00} ms" : "  ·  İstek başarısız");
-            });
-            var latest = await Comparison.RunAsync(mode, temporary ?? session, progress, stop.Token);
-            comparisons[mode] = latest;
-            RunLabel.Text = $"{latest.Engine}  ·  {latest.Fresh.Successful + latest.Pooled.Successful}/24 başarılı istek";
-            RunDetail.Text = "Diğer araçları tek tek ölç. Farklı zamanlarda yapılan ölçümler ağdaki değişimlerden etkilenir.";
+            var run = await PerformanceTest.RunAsync(current, progress, cancel.Token);
+            cancel.Token.ThrowIfCancellationRequested();
+            recent.Insert(0, run);
+            if (recent.Count > 3) recent.RemoveAt(3);
+            ShowHistory();
+            QualityStatus.Text = $"Tamamlandı  ·  {DateTime.Now:HH:mm:ss}";
         }
         catch (OperationCanceledException)
         {
-            RunLabel.Text = "Ölçüm durdu";
-            RunDetail.Text = "İptal edilen veya zaman aşımına uğrayan ölçüm kaydedilmedi.";
+            QualityStatus.Text = cancel.IsCancellationRequested ? "Test durduruldu" : "Süre sınırı aşıldı";
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or SocketException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or HttpRequestException)
         {
-            RunLabel.Text = "Ölçüm yapılamadı";
-            RunDetail.Text = ex is InvalidOperationException ? ex.Message : "Yerel bağlantıyı ve ağ ayarlarını kontrol et.";
+            QualityStatus.Text = "Test tamamlanamadı";
+            ShowNotice(ex is InvalidOperationException ? ex.Message : "Sunucuya ulaşılamadı. Bağlantıyı kontrol et.");
         }
         finally
         {
-            comparisonStop = null;
-            CancelComparison.Visibility = RunProgress.Visibility = Visibility.Collapsed;
-            ComparisonRows.IsEnabled = VoiceCheck.IsEnabled = true;
-            ShowComparisonRows();
+            qualityStop = null;
+            samples.Clear();
+            if (recent.Count > 0) samples.AddRange(recent[0].Samples);
+            UpdateSamples();
+            string status = QualityStatus.Text;
             UpdateControls();
+            QualityStatus.Text = status + (recent.Count > 0 && !status.StartsWith("Tamamlandı", StringComparison.Ordinal)
+                ? "  ·  Son tamamlanan test gösteriliyor" : "");
         }
     }
 
-    private void CancelRun(object sender, RoutedEventArgs e) => comparisonStop?.Cancel();
-
-    private void ExportComparison(object sender, RoutedEventArgs e)
+    private void ShowHistory()
     {
+        QualityHistory.Children.Clear();
+        foreach (var run in recent)
+        {
+            var row = new Grid { Height = 34 };
+            string[] columns = [$"{run.StartedAt:HH:mm:ss}", $"Yeni   {Duration(run.Fresh.MedianMs)}",
+                $"Ortak   {Duration(run.Pooled.MedianMs)}", $"{run.Fresh.Successful + run.Pooled.Successful}/{run.Samples.Count} başarılı"];
+            for (int i = 0; i < columns.Length; i++)
+            {
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(i == 0 ? .72 : 1, GridUnitType.Star) });
+                var label = new TextBlock
+                {
+                    Text = columns[i], FontSize = 13, Foreground = ColorOf(i == 0 ? "Muted" : "Text"),
+                    TextAlignment = i == 3 ? TextAlignment.Right : TextAlignment.Left
+                };
+                Grid.SetColumn(label, i);
+                row.Children.Add(label);
+            }
+            if (QualityHistory.Children.Count != 0)
+                QualityHistory.Children.Add(new Border { Background = ColorOf("Line"), Height = 1 });
+            QualityHistory.Children.Add(row);
+        }
+    }
+
+    private void UpdateSamples()
+    {
+        TransferStats Group(bool pooled) => TransferStats.Summarize(samples.Where(s => s.Pooled == pooled)
+            .Select(s => s.Milliseconds));
+        var fresh = Group(false);
+        var pooled = Group(true);
+        FreshTime.Text = Duration(fresh.MedianMs);
+        PooledTime.Text = Duration(pooled.MedianMs);
+        FreshTail.Text = $"P95   {Duration(fresh.P95Ms)}";
+        PooledTail.Text = $"P95   {Duration(pooled.P95Ms)}";
+        int success = fresh.Successful + pooled.Successful, count = samples.Count;
+        ResponseCount.Text = count == 0 ? "—" : $"{success} / {count}";
+        ResponseCount.Foreground = ColorOf(success == count ? "Text" : "Amber");
+        FailureCount.Text = count == 0 ? "24 istek" : $"{count - success} başarısız";
+        SampleCount.Text = $"{count / 2} / 12 tur";
+        EmptyPlot.Visibility = VisibleWhen(count == 0);
+        EmptyPlot.Text = qualityStop == null ? "Test başladığında süreler burada görünür." : "İlk istek bekleniyor…";
+        DrawTimeline();
+    }
+
+    private void ResizeTimeline(object sender, SizeChangedEventArgs e) => DrawTimeline();
+
+    private void DrawTimeline()
+    {
+        Timeline.Children.Clear();
+        const double left = 50, top = 12;
+        double w = Timeline.ActualWidth - left - 12, h = Timeline.ActualHeight - top - 24;
+        if (w <= 0 || h <= 0 || samples.Count == 0) return;
+        void Put(UIElement element, double x, double y)
+        {
+            Canvas.SetLeft(element, x);
+            Canvas.SetTop(element, y);
+            Timeline.Children.Add(element);
+        }
+        TextBlock Label(string text) => new() { Text = text, Foreground = ColorOf("Muted"), FontSize = 11 };
+        double high = samples.Max(s => s.Milliseconds ?? 0);
+        double step = Math.Max(5, Math.Ceiling(high / 20) * 5);
+        for (int i = 0; i <= 4; i++)
+        {
+            double y = top + i * h / 4;
+            Put(new Line { X2 = w, Stroke = ColorOf("Line"), StrokeThickness = 1 }, left, y);
+            var mark = Label($"{step * (4 - i):0}");
+            mark.Width = left - 12;
+            mark.TextAlignment = TextAlignment.Right;
+            Put(mark, 0, y - 8);
+        }
+        for (int i = 0; i < 12; i++) Put(Label($"{i + 1}"), left + w * i / 11 - (i >= 9 ? 6 : 3), top + h + 7);
+        foreach (bool pooled in new[] { false, true })
+        {
+            Point? last = null;
+            int round = 0;
+            Brush brush = pooled ? PoolColor : ColorOf("Mint");
+            foreach (var sample in samples.Where(s => s.Pooled == pooled))
+            {
+                double x = left + round++ * w / 11;
+                string message = $"{round}. tur  ·  {(pooled ? "Ortak" : "Yeni")}  ·  ";
+                if (sample.Milliseconds is not { } value)
+                {
+                    Put(new TextBlock { Text = "×", Foreground = ColorOf("Amber"),
+                        ToolTip = message + "Yanıt alınamadı" }, x - 5, top + h - (pooled ? 24 : 15));
+                    last = null;
+                    continue;
+                }
+                double y = top + h - value * h / (4 * step);
+                if (last is { } p)
+                    Put(new Line { X1 = p.X, Y1 = p.Y, X2 = x, Y2 = y, Stroke = brush,
+                        StrokeThickness = 2, IsHitTestVisible = false }, 0, 0);
+                Put(new Ellipse { Width = 8, Height = 8, Fill = brush, Stroke = ColorOf("Card"),
+                    ToolTip = message + Duration(value) }, x - 4, y - 4);
+                last = new Point(x, y);
+            }
+        }
+    }
+
+    private void ExportQuality(object sender, RoutedEventArgs e)
+    {
+        if (recent.Count == 0 || qualityStop != null) return;
+        var run = recent[0];
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            FileName = $"Turna-HTTPS-{DateTime.Now:yyyyMMdd-HHmmss}", Filter = "JSON (*.json)|*.json"
+            FileName = $"Turna-performans-{run.StartedAt:yyyyMMdd-HHmmss}", Filter = "Performans testi (*.json)|*.json"
         };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            File.WriteAllText(dialog.FileName, JsonSerializer.Serialize(comparisons.Values,
-                new JsonSerializerOptions { WriteIndented = true, Converters = { new JsonStringEnumConverter() } }));
-            ShowNotice("HTTPS ölçümleri kaydedildi.");
+            File.WriteAllText(dialog.FileName, JsonSerializer.Serialize(new { schema = 1, run },
+                new JsonSerializerOptions { WriteIndented = true }));
+            ShowNotice("Son test kaydedildi.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ShowNotice("Dosya yazılamadı. Farklı bir konum seç.");
+            ShowNotice("Dosya kaydedilemedi. Başka bir konum seç.");
         }
     }
 }

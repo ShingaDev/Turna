@@ -1,27 +1,22 @@
-Turna 0.2  •  Windows x64
-https://github.com/ShingaDev/Turna
+Turna • Windows x64
 
-1. ZIP’i bir klasöre çıkar. Turna.exe dosyasını normal kullanıcı olarak aç.
-2. Discord’u aç düğmesine bas. Discord açıksa tepsiden tamamen çık.
-   Turna en fazla 90 saniye bekler ve kapanınca yeniden başlatır.
-3. Güncelleme sürekli yineleniyorsa Discord açıkken Geçici onarımı başlat’a bas.
-4. Discord’u kullanırken Turna açık kalsın. Sağ üstteki okla tepsiye gizleyebilirsin.
-5. İşin bitince önce Discord’dan çık, sonra Turna oturumunu durdur.
+1. Turna.exe dosyasını normal kullanıcı olarak aç.
+2. Discord’u aç düğmesine bas. Discord zaten açıksa sistem tepsisinden çık.
+3. Geçit açıldığında Discord penceresini kontrol et.
+4. İşin bitince önce Discord’dan çık, ardından Turna oturumunu durdur.
 
-Geçici onarım için Windows yönetici onayı gerekir. Yalnızca updates.discord.com
-adresi hosts dosyasında en fazla 3 dakika yerel bağlantıya yönlendirilir.
-Bu sırada bilgisayardaki tüm kullanıcılar etkilenir. Geri al ile bitirebilirsin.
-Güç kesintisi sonrasında Ayarlar → Geçici kaydı temizle seçeneğini kullan.
-Normal oturum yönetici izni gerektirmez. Paket imzasız bir ön izlemedir.
+Güncelleme takılırsa Discord’u açık bırak. Turna’daki geçici onarım
+Windows yönetici onayıyla yalnızca updates.discord.com için en fazla
+üç dakikalık bir hosts kaydı ekler. Tüm Windows kullanıcılarını etkiler.
+Geri al ile bitirebilirsin. Beklenmedik kapanış sonrasında
+Ayarlar → Geçici kaydı temizle seçeneğini kullan.
 
-Web için Oturumu başlat → Web’i seç. Edge veya Chrome ayrı profil kullanır.
-%LOCALAPPDATA%\Turna\Browser klasöründe çerez ve hesap bilgileri kalabilir.
-Roblox yalnızca web sitesini kapsar. Discord ses verisini doğrudan UDP ile taşır.
-Sesli sohbet ekranındaki UDP testi, isteğe bağlı olarak Cloudflare STUN’a erişir.
+Web için hedeflerini seç ve Oturumu başlat → Web adımlarını izle.
+Ayrı tarayıcı profili çerezleri saklayabilir. Roblox desteği web ile sınırlı.
+Ses verisi doğrudan Discord’a gider. UDP denetimi isteğe bağlıdır.
 
-Turna VPN değildir ve IP adresini gizlemez. Windows DNS ayarları değişmez.
-Alan adları seçimine göre Cloudflare veya Google’a iletilebilir.
-Ayarlar → Yalnızca sistem DNS’i seçeneği şifreli DNS sorgularını kapatır.
-Ölçümler raporunu paylaşmadan önce içeriğini kontrol et.
+Turna IP adresini gizlemez. Otomatik DNS seçiminde alan adları seçtiğin
+sağlayıcıya iletilebilir. Ayarlar’dan yalnızca sistem DNS’ini seçebilirsin.
+Bu ön izleme imzasızdır. Güvenlik uyarılarını kapatma.
 
 https://github.com/ShingaDev/Turna/blob/main/docs/DISCORD.md

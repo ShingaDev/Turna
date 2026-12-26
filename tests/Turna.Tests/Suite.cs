@@ -181,7 +181,8 @@ internal static partial class Suite
         await UpdateTests();
         await VoiceProbeTests();
         await LatencyTests();
-        await ComparisonTests();
+        await PerformanceTests();
+        await ReliabilityTests();
         Console.WriteLine($"PASS: {passed} offline tests");
     }
 
