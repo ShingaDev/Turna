@@ -2,15 +2,17 @@
 
 Turna launches Discord and reports when the updater, app and gateway respond. It checks each destination independently and refreshes the selected routes when the network changes.
 
-[Download for Windows x64](https://github.com/ShingaDev/Turna/releases/download/v0.3.0-preview.1/Turna-0.3.0-preview.1-win-x64.zip) · [Release and checksum](https://github.com/ShingaDev/Turna/releases/tag/v0.3.0-preview.1) · [Türkçe](../README.md) · [MIT](../LICENSE)
+[Security notice](../SECURITY.md) · [Türkçe](../README.md) · [MIT](../LICENSE)
+
+> [!WARNING]
+> **Windows downloads are paused.** Microsoft Defender detected `Trojan:Script/Wacatac.H!ml` in the `0.3.0-preview.1` ZIP package. Do not run the package or restore it from quarantine. The detection is under review.
 
 ![Turna connection screen](images/home.png)
 
-## Start Discord
+## Desktop workflow
 
-1. Extract the Windows x64 ZIP and run `Turna.exe` as a standard user. The unsigned preview includes its runtime. The interface is in Turkish.
-2. Select **Discord’u aç**. If Discord is already running, quit it from the system tray. Turna waits up to 90 seconds for it to exit.
-3. **Discord geçidi açık** means the dedicated desktop connection has received a reply from the gateway. Check the main window in Discord. Quit Discord before stopping the Turna session.
+1. Select **Discord’u aç**. If Discord is already running, quit it from the system tray. Turna waits up to 90 seconds for it to exit.
+2. **Discord geçidi açık** means the dedicated desktop connection has received a reply from the gateway. Check the main window in Discord. Quit Discord before stopping the Turna session.
 
 ### If the updater keeps retrying
 
@@ -34,5 +36,4 @@ Use Windows x64 and the .NET 10 SDK. Packaging requires PowerShell 7.2 or later.
 ```powershell
 dotnet build Turna.slnx -c Release
 dotnet run --project tests/Turna.Tests -c Release --no-build
-./scripts/package.ps1
 ```
