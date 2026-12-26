@@ -1,19 +1,27 @@
-Turna • Windows x64
+Turna 0.2  •  Windows x64
 https://github.com/ShingaDev/Turna
 
-1. ZIP dosyasını bir klasöre çıkar. Turna.exe dosyasını normal kullanıcı olarak aç.
-2. Hedeflerini seç ve Oturumu başlat düğmesine bas.
-3. Web veya Uygulamayı aç düğmesini kullan. Discord zaten çalışıyorsa önce sistem tepsisinden çık.
-4. Ölçümler ekranında hangi denemenin çalıştığına bak. İstersen kartı veya JSON raporunu kaydet.
-5. Turna’dan açtığın pencereleri kapat ve oturumu durdur.
+1. ZIP’i bir klasöre çıkar. Turna.exe dosyasını normal kullanıcı olarak aç.
+2. Discord’u aç düğmesine bas. Discord açıksa tepsiden tamamen çık.
+   Turna en fazla 90 saniye bekler ve kapanınca yeniden başlatır.
+3. Güncelleme sürekli yineleniyorsa Discord açıkken Geçici onarımı başlat’a bas.
+4. Discord’u kullanırken Turna açık kalsın. Sağ üstteki okla tepsiye gizleyebilirsin.
+5. İşin bitince önce Discord’dan çık, sonra Turna oturumunu durdur.
 
-Web için Microsoft Edge veya Google Chrome gerekir. Tarayıcı ayrı bir profil açar.
-Profil %LOCALAPPDATA%\Turna\Browser altında oturum bilgisi ve çerez tutabilir.
-Özel site alanına yalnızca alan adını yaz. Alt alanlar kendiliğinden eklenmez.
-İlk deneme sistem DNS’ini kullanır. Sonraki denemelerde Cloudflare DNS kullanılabilir.
-Ayarlar ekranında Google veya yalnızca sistem DNS’ini seçebilirsin.
+Geçici onarım için Windows yönetici onayı gerekir. Yalnızca updates.discord.com
+adresi hosts dosyasında en fazla 3 dakika yerel bağlantıya yönlendirilir.
+Bu sırada bilgisayardaki tüm kullanıcılar etkilenir. Geri al ile bitirebilirsin.
+Güç kesintisi sonrasında Ayarlar → Geçici kaydı temizle seçeneğini kullan.
+Normal oturum yönetici izni gerektirmez. Paket imzasız bir ön izlemedir.
 
-Turna sistem DNS’ini değiştirmez. VPN değildir ve IP adresini gizlemez.
-Discord ses trafiği ve Roblox oyun istemcisi bu sürümün dışında.
-Masaüstü desteği deneyseldir. Sonuçlar ağdan ağa değişebilir.
-Sorun bildirirken IP, özel alan adı, hesap bilgisi veya erişim anahtarı paylaşma.
+Web için Oturumu başlat → Web’i seç. Edge veya Chrome ayrı profil kullanır.
+%LOCALAPPDATA%\Turna\Browser klasöründe çerez ve hesap bilgileri kalabilir.
+Roblox yalnızca web sitesini kapsar. Discord ses verisini doğrudan UDP ile taşır.
+Sesli sohbet ekranındaki UDP testi, isteğe bağlı olarak Cloudflare STUN’a erişir.
+
+Turna VPN değildir ve IP adresini gizlemez. Windows DNS ayarları değişmez.
+Alan adları seçimine göre Cloudflare veya Google’a iletilebilir.
+Ayarlar → Yalnızca sistem DNS’i seçeneği şifreli DNS sorgularını kapatır.
+Ölçümler raporunu paylaşmadan önce içeriğini kontrol et.
+
+https://github.com/ShingaDev/Turna/blob/main/docs/DISCORD.md

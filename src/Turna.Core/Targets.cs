@@ -6,19 +6,21 @@ using System.Text;
 namespace Turna.Core;
 
 public enum Service { Discord, Roblox, Custom }
-public enum Check { Web, GatewayApi, Avatar, Socket, Tls }
+public enum Check { Web, GatewayApi, Avatar, Socket, Tls, Manifest }
 public enum Resolver { Cloudflare, Google, SystemOnly }
 public enum Route { Direct, SecureDns, SecureSplit, SystemSplit, SecureRecords, SystemRecords }
 public enum Outcome { Ready, HttpStatus, UnexpectedContent, Dns, Tcp, Certificate, Timeout, Socket, Transport }
 
-public sealed record Target(Service Service, string Host, string Path = "/", Check Check = Check.Web)
+public sealed record Target(Service Service, string Host, string Path = "/", Check Check = Check.Web, int Port = 443)
 {
     public static readonly Target[] Discord =
     [
         new(Service.Discord, "discord.com", "/api/v10/gateway", Check.GatewayApi),
         new(Service.Discord, "gateway.discord.gg", "/?v=10&encoding=json", Check.Socket),
         new(Service.Discord, "cdn.discordapp.com", "/embed/avatars/0.png", Check.Avatar),
-        new(Service.Discord, "updates.discord.com", Check: Check.Tls)
+        new(Service.Discord, "updates.discord.com",
+            "/distributions/app/manifests/latest?channel=stable&platform=win&arch=x64", Check.Manifest),
+        new(Service.Discord, "stable.dl2.discordapp.net", Check: Check.Tls)
     ];
 
     public static readonly Target Roblox = new(Service.Roblox, "www.roblox.com");
@@ -73,11 +75,13 @@ public sealed class Scope
     ];
 
     private static readonly string[] RobloxRoots = ["roblox.com", "rbxcdn.com"];
+    internal static readonly Scope Desktop = new(true, false, null);
     private readonly string[] roots;
     private readonly string? exact;
 
     public Scope(bool discord, bool roblox, string? custom)
     {
+        HasDiscord = discord;
         roots = [.. discord ? DiscordRoots : [], .. roblox ? RobloxRoots : []];
         if (custom != null) exact = Domains.Normalize(custom);
         if (roots.Length == 0 && exact == null)
@@ -92,7 +96,16 @@ public sealed class Scope
     private bool InFamily(string host) =>
         roots.Any(r => host == r || host.EndsWith("." + r, StringComparison.Ordinal));
 
-    public bool Allows(string normalizedHost) => normalizedHost == exact || InFamily(normalizedHost);
+    public bool HasDiscord { get; }
+    public static bool IsVoiceHost(string normalizedHost) =>
+        normalizedHost.EndsWith(".discord.media", StringComparison.Ordinal);
+
+    public bool Allows(string normalizedHost, int port = 443) => port switch
+    {
+        443 => normalizedHost == exact || InFamily(normalizedHost),
+        2048 => HasDiscord && IsVoiceHost(normalizedHost),
+        _ => false
+    };
 
     // Only DNS labels validated by Normalize() can be embedded in the PAC script.
     public string CreatePac(int port)

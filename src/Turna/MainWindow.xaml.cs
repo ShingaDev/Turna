@@ -37,7 +37,17 @@ public partial class MainWindow : Window
             MaxButton.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
         };
         ResetStats();
+        UpdateControls();
+        ShowComparisonRows();
+        if (Environment.GetCommandLineArgs().Skip(1).Contains("--discord", StringComparer.OrdinalIgnoreCase))
+            ContentRendered += LaunchOnFirstRender;
         NetworkNotice.Visibility = VisibleWhen(OtherNetworkToolRunning());
+    }
+
+    private void LaunchOnFirstRender(object? sender, EventArgs e)
+    {
+        ContentRendered -= LaunchOnFirstRender;
+        LaunchDesktop(QuickLaunch, new RoutedEventArgs());
     }
 
     private static bool OtherNetworkToolRunning()
@@ -58,11 +68,12 @@ public partial class MainWindow : Window
         foreach (var (button, view, title) in new[]
         {
             (HomeNav, Home, "Bağlantı"), (ResultsNav, Measurements, "Ölçümler"),
+            (VoiceNav, VoicePage, "Sesli sohbet"), (CompareNav, ComparisonPage, "Gelişmiş HTTPS testi"),
             (SettingsNav, Options, "Ayarlar"), (HelpNav, Guide, "Nasıl çalışır?")
         })
         {
             bool current = button == link;
-            button.Tag = current ? "Current" : "";
+            button.Tag = current || link == CompareNav && button == ResultsNav ? "Current" : "";
             view.Visibility = current ? Visibility.Visible : Visibility.Collapsed;
             if (current) PageTitle.Text = title;
         }
@@ -82,7 +93,7 @@ public partial class MainWindow : Window
         Dismiss();
         int count = new[] { Discord, Roblox, Custom }.Count(c => c.IsChecked == true);
         Selection.Text = $"{count} hedef seçili";
-        Primary.IsEnabled = count > 0;
+        UpdateControls();
         CustomField.Visibility = VisibleWhen(Custom.IsChecked == true);
         if (sender == Custom && Custom.IsChecked == true) DomainInput.Focus();
     }
@@ -95,21 +106,27 @@ public partial class MainWindow : Window
 
     private async void Repeat(object sender, RoutedEventArgs e)
     {
-        if (session != null && !checking) await AssessAsync(session, true);
+        if (session != null && !checking && repairStop == null) await AssessAsync(session, true);
     }
 
     internal async Task BeginAsync()
     {
-        if (session != null || closing) return;
+        if (session != null || closing || comparisonStop != null) return;
         Dismiss();
         try
         {
             selectedSite = Custom.IsChecked == true ? Domains.Normalize(DomainInput.Text) : null;
             var scope = new Scope(Discord.IsChecked == true, Roblox.IsChecked == true, selectedSite);
-            provider = SystemOnly.IsChecked == true ? Resolver.SystemOnly :
-                Google.IsChecked == true ? Resolver.Google : Resolver.Cloudflare;
+            provider = SelectedResolver;
             session = new Session(scope, provider);
-            session.Start();
+            try { session.Start(); }
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse)
+            {
+                await session.DisposeAsync();
+                session = new Session(scope, provider, 0);
+                session.Start();
+            }
+            Address.Text = session.PacUrl;
             ResetStats();
             await AssessAsync(session, false);
         }
@@ -166,7 +183,13 @@ public partial class MainWindow : Window
     internal async Task StopAsync()
     {
         if (session is not { } current) return;
+        if (repairStop != null)
+        {
+            repairStop.Cancel();
+            await repairTask;
+        }
         session = null;
+        desktopStart = waitingUntil = null;
         if (checking)
         {
             results = [];
@@ -175,10 +198,10 @@ public partial class MainWindow : Window
             Stamp.Text = "Yeni ölçüm için oturum başlat.";
         }
         checking = false;
-        Primary.IsEnabled = false;
         UpdateControls();
+        Primary.IsEnabled = QuickLaunch.IsEnabled = false;
         try { await current.DisposeAsync(); }
-        finally { Primary.IsEnabled = true; }
+        finally { UpdateControls(); }
     }
 
     private void UpdateControls()
@@ -186,26 +209,40 @@ public partial class MainWindow : Window
         bool active = session != null;
         bool ready = active && !checking;
         bool partial = ready && results.Any(r => !r.Ready);
-        DnsChoices.IsEnabled = Discord.IsEnabled = Roblox.IsEnabled = Custom.IsEnabled = !active;
+        bool discord = Discord.IsChecked == true;
+        bool quick = !active && discord && Roblox.IsChecked != true && Custom.IsChecked != true;
+        bool idle = comparisonStop == null && !closing;
+        DnsChoices.IsEnabled = Discord.IsEnabled = Roblox.IsEnabled = Custom.IsEnabled = !active && idle;
+        QuickLaunch.Visibility = VisibleWhen(quick);
+        QuickLaunch.IsEnabled = idle;
+        Primary.Style = quick ? (Style)FindResource(typeof(Button)) : (Style)FindResource("Accent");
+        Primary.IsEnabled = idle && (active || discord || Roblox.IsChecked == true || Custom.IsChecked == true);
         OptionsHint.Text = active ? "DNS tercihini değiştirmek için oturumu durdur." :
             "Tercihler uygulama kapanana kadar saklanır.";
-        Copy.IsEnabled = Retry.IsEnabled = ready;
+        Copy.IsEnabled = ready;
+        Retry.IsEnabled = ready && idle && repairStop == null;
+        UpdatePanel.Visibility = VisibleWhen(ready && discord);
+        RepairButton.IsEnabled = idle && ready && discord && !restoring;
         CustomField.Visibility = VisibleWhen(!active && Custom.IsChecked == true);
         DiscordLaunch.Visibility = VisibleWhen(ready && Discord.IsChecked == true);
         RobloxLaunch.Visibility = VisibleWhen(ready && Roblox.IsChecked == true);
         CustomLaunch.Visibility = VisibleWhen(ready && Custom.IsChecked == true);
-        DiscordSub.Text = ready ? Description(Service.Discord) : "Masaüstü ve web";
+        DiscordSub.Text = ready ? Description(Service.Discord) : "Masaüstü, web ve sesli sohbet";
         RobloxSub.Text = ready ? Description(Service.Roblox) : "Yalnızca web sitesi";
         CustomSub.Text = ready && selectedSite != null ? selectedSite : "Tek bir HTTPS alan adı";
         Power.Text = checking ? "\uE711" : "\uE7E8";
         PrimaryLabel.Text = !active ? "Oturumu başlat" : checking ? "İptal et" : "Oturumu durdur";
         StatusTag.Text = !active ? "OTURUM KAPALI" : checking ? "ÖLÇÜLÜYOR" : partial ? "KISMİ ERİŞİM" : "OTURUM AÇIK";
         StatusDot.Fill = StatusTag.Foreground = ColorOf(!active ? "Muted" : partial || checking ? "Amber" : "Mint");
-        HeroTitle.Text = !active ? "Bağlanmaya hazır" : checking ? "Yollar sınanıyor" :
-            partial ? "Bazı kontroller geçmedi" : "Bağlantın hazır";
-        HeroDesc.Text = !active ? "Turna her hedef için bağlantıyı ayrı ayrı sınar." :
-            checking ? "DNS ve güvenli bağlantı kontrol ediliyor." :
+        HeroTitle.Text = !active ? quick ? "Discord masaüstü" : "Bağlantı hedeflerini seç" :
+            checking ? "Bağlantılar sınanıyor" : partial ? "Bazı kontroller geçmedi" : "Yerel oturum açık";
+        HeroDesc.Text = !active ? quick ? "Güncelleme ve bağlantı denetiminden sonra Discord açılır." :
+            "Oturumu başlat, ardından istediğin uygulamayı Turna’dan aç." :
+            checking ? "DNS, TLS ve sunucu yanıtları denetleniyor." :
             $"{results.Count(r => r.Ready)}/{results.Length} kontrol geçti. Aşağıdan bir hedef açabilirsin.";
+        VoiceHome.Visibility = VisibleWhen(!ready || !discord);
+        VoiceLaunch.Visibility = VisibleWhen(ready && discord);
+        RefreshDiscord();
         if (ready)
         {
             lastTime = Environment.TickCount64;
@@ -230,8 +267,44 @@ public partial class MainWindow : Window
         return $"{n}/{rows.Length} kontrol geçti  ·  {mode}";
     }
 
-    private void LaunchDesktop(object sender, RoutedEventArgs e) => Launch(() =>
-        Launcher.Discord(session!.Port));
+    private async void LaunchDesktop(object sender, RoutedEventArgs e)
+    {
+        if (checking || comparisonStop != null || closing || Discord.IsChecked != true) return;
+        if (waitingUntil != null)
+        {
+            waitingUntil = null;
+            UpdateControls();
+            return;
+        }
+        if (session == null) await BeginAsync();
+        if (session == null || checking || closing) return;
+        if (results.Any(r => !r.Ready && r.Target.Check == Check.Manifest))
+        {
+            ShowNotice("Güncelleme listesi doğrulanamadı. Discord Web’i kullanabilir veya Ölçümler’den tekrar deneyebilirsin.");
+            return;
+        }
+        if (DiscordDesktop.IsRunning())
+        {
+            if (desktopStart != null)
+            {
+                ChangePage(HomeNav);
+                return;
+            }
+            waitingUntil = Environment.TickCount64 + 90_000;
+            ChangePage(HomeNav);
+            RefreshDiscord();
+            return;
+        }
+        Launch(() =>
+        {
+            var previous = session.Desktop;
+            DiscordDesktop.Launch(session);
+            desktopBaseline = previous;
+            desktopStart = Environment.TickCount64;
+            ChangePage(HomeNav);
+            RefreshDiscord();
+        });
+    }
 
     private void LaunchWeb(object sender, RoutedEventArgs e) => Launch(() =>
     {
@@ -249,7 +322,7 @@ public partial class MainWindow : Window
         if (session == null || checking) return;
         try { action(); Dismiss(); }
         catch (InvalidOperationException e) { ShowNotice(e.Message); }
-        catch (Exception ex) when (ex is IOException or Win32Exception or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or Win32Exception or UnauthorizedAccessException or SocketException)
         {
             ShowNotice("Uygulama başlatılamadı. Kurulumu ve klasör izinlerini kontrol et.");
         }
@@ -308,6 +381,9 @@ public partial class MainWindow : Window
 
     protected override async void OnClosing(CancelEventArgs e)
     {
+        repairStop?.Cancel();
+        comparisonStop?.Cancel();
+        voiceStop?.Cancel();
         if (!closing && session != null)
         {
             e.Cancel = true;

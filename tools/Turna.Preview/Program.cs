@@ -11,18 +11,30 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == UpdateHelper.Command)
+        {
+            Environment.ExitCode = UpdateHelper.RunElevatedAsync(Guid.Parse(args[1])).GetAwaiter().GetResult();
+            return;
+        }
+        if (args.Contains("--verify-helper"))
+        {
+            UpdateHelper.RunAsync(null, CancellationToken.None, dryRun: true).GetAwaiter().GetResult();
+            Console.WriteLine("PASS: helper handshake, no elevation or hosts access");
+            return;
+        }
+
         var app = new App();
         app.InitializeComponent();
         Directory.CreateDirectory("artifacts/preview");
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-        var task = Run(app, args.Contains("--live"));
+        var task = Run(app, args.Contains("--live"), args.Contains("--compare"));
         var frame = new DispatcherFrame();
         task.GetAwaiter().OnCompleted(() => frame.Continue = false);
         Dispatcher.PushFrame(frame);
         task.GetAwaiter().GetResult();
     }
 
-    private static async Task Run(App app, bool live)
+    private static async Task Run(App app, bool live, bool compare)
     {
         var win = new MainWindow();
         var grid = win.FrameRoot;
@@ -36,6 +48,21 @@ internal static class Program
         static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
         Capture("home");
+        if (win.QuickLaunch.Visibility != Visibility.Visible || win.RepairButton.IsEnabled)
+            throw new InvalidOperationException("Unexpected startup controls.");
+        Click(win.VoiceNav);
+        Capture("voice");
+        Click(win.CompareNav);
+        Capture("compare");
+        if (win.ComparisonRows.Children.Count != 6 || win.SaveComparison.IsEnabled)
+            throw new InvalidOperationException("Unexpected comparison defaults.");
+        if (compare)
+        {
+            await win.CompareAsync(Turna.Core.ComparisonMode.Turna);
+            Capture("comparison-live");
+            if (!win.SaveComparison.IsEnabled)
+                throw new InvalidOperationException("Comparison failed. " + win.RunDetail.Text);
+        }
         Click(win.SettingsNav);
         Capture("settings");
         Click(win.HelpNav);
@@ -77,10 +104,14 @@ internal static class Program
             win.Roblox.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await win.BeginAsync();
             if (!win.CardButton.IsEnabled) throw new InvalidOperationException("No measurements.");
-            Capture("connected");
+            Console.WriteLine(win.Summary.Text);
+            Capture("connected", 1060, 875);
             Capture("small", 950, 610);
             Click(win.ResultsNav);
             Capture("results");
+            Click(win.VoiceNav);
+            await win.CheckVoiceAsync();
+            Capture("voice-session");
             win.WriteCard("artifacts/preview/card.png");
             await win.StopAsync();
         }

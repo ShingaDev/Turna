@@ -10,7 +10,7 @@ internal sealed class TcpFailure : IOException;
 
 internal interface IDialer
 {
-    ValueTask<Stream> OpenAsync(string host, Route route, CancellationToken ct);
+    ValueTask<Stream> OpenAsync(string host, Route route, CancellationToken ct, int port = 443);
 }
 
 internal sealed class Dialer : IDialer, IDisposable
@@ -39,7 +39,7 @@ internal sealed class Dialer : IDialer, IDisposable
         doh.DefaultRequestHeaders.Accept.ParseAdd("application/dns-json");
     }
 
-    public async ValueTask<Stream> OpenAsync(string host, Route route, CancellationToken ct)
+    public async ValueTask<Stream> OpenAsync(string host, Route route, CancellationToken ct, int port = 443)
     {
         var encrypted = route is Route.SecureDns or Route.SecureSplit or Route.SecureRecords;
         var key = (host, encrypted);
@@ -52,7 +52,7 @@ internal sealed class Dialer : IDialer, IDisposable
 
         try
         {
-            var stream = await RaceAsync(entry.Addresses, ct).ConfigureAwait(false);
+            var stream = await RaceAsync(entry.Addresses, port, ct).ConfigureAwait(false);
             return route switch
             {
                 Route.SecureSplit or Route.SystemSplit => new OpeningStream(stream, host),
@@ -60,9 +60,9 @@ internal sealed class Dialer : IDialer, IDisposable
                 _ => stream
             };
         }
-        catch
+        catch when (!ct.IsCancellationRequested)
         {
-            cache.TryRemove(key, out _);
+            cache.TryRemove(new KeyValuePair<(string, bool), Entry>(key, entry));
             throw;
         }
     }
@@ -133,14 +133,14 @@ internal sealed class Dialer : IDialer, IDisposable
         return [.. result];
     }
 
-    private static async ValueTask<Stream> ConnectAsync(IPAddress ip, CancellationToken ct)
+    private static async ValueTask<Stream> ConnectAsync(IPAddress ip, CancellationToken ct, int port = 443)
     {
         if (!Domains.IsPublic(ip)) throw new TcpFailure();
         var socket = new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try
         {
             // Use the address we checked, never a second name lookup.
-            await socket.ConnectAsync(new IPEndPoint(ip, 443), ct).ConfigureAwait(false);
+            await socket.ConnectAsync(new IPEndPoint(ip, port), ct).ConfigureAwait(false);
             return new NetworkStream(socket, ownsSocket: true);
         }
         catch
@@ -150,7 +150,7 @@ internal sealed class Dialer : IDialer, IDisposable
         }
     }
 
-    private static async Task<Stream> RaceAsync(IPAddress[] addresses, CancellationToken ct)
+    private static async Task<Stream> RaceAsync(IPAddress[] addresses, int port, CancellationToken ct)
     {
         using var race = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var v4 = addresses.Where(a => a.AddressFamily == AddressFamily.InterNetwork).Take(2).ToArray();
@@ -162,7 +162,7 @@ internal sealed class Dialer : IDialer, IDisposable
             try
             {
                 if (index != 0) await Task.Delay(index * 220, race.Token).ConfigureAwait(false);
-                return await ConnectAsync(ip, race.Token).ConfigureAwait(false);
+                return await ConnectAsync(ip, race.Token, port).ConfigureAwait(false);
             }
             catch (Exception e) when (e is SocketException or OperationCanceledException) { return null; }
         }

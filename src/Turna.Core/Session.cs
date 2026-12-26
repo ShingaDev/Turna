@@ -6,8 +6,11 @@ using System.Text;
 namespace Turna.Core;
 
 public readonly record struct Traffic(int Active, long Opened, long Bytes, long Failed);
+public readonly record struct VoiceTraffic(int Active, long Opened, long Failed);
+public readonly record struct DesktopTraffic(long UpdateReplies, long DownloadReplies, long AppReplies,
+    long GatewayReplies, int ActiveGateways, long Failed);
 
-public sealed class Session : IAsyncDisposable
+public sealed partial class Session : IAsyncDisposable
 {
     public const int DefaultPort = 17653;
     private const int Limit = 128;
@@ -17,9 +20,15 @@ public sealed class Session : IAsyncDisposable
     private readonly CancellationTokenSource stop = new();
     private readonly TcpListener listener;
     private readonly HashSet<Task> clients = [];
-    private Task? pump;
+    private Task? pump, desktopPump;
+    private TcpListener? desktop;
+    private readonly object sync = new();
     private int active;
     private long opened, bytes, failed;
+    private int voiceActive;
+    private long voiceOpened, voiceFailed;
+    private long updateReplies, downloadReplies, appReplies, gatewayReplies, desktopFailures;
+    private int activeGateways;
     private int disposed;
 
     public Session(Scope scope, Resolver resolver, int port = DefaultPort)
@@ -36,6 +45,11 @@ public sealed class Session : IAsyncDisposable
 
     public int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
     public string PacUrl => $"http://127.0.0.1:{Port}/turna.pac";
+    public VoiceTraffic Voice => new(Volatile.Read(ref voiceActive), Interlocked.Read(ref voiceOpened),
+        Interlocked.Read(ref voiceFailed));
+    public DesktopTraffic Desktop => new(Interlocked.Read(ref updateReplies), Interlocked.Read(ref downloadReplies),
+        Interlocked.Read(ref appReplies), Interlocked.Read(ref gatewayReplies),
+        Volatile.Read(ref activeGateways), Interlocked.Read(ref desktopFailures));
     public Traffic Traffic => new(Volatile.Read(ref active), Interlocked.Read(ref opened),
         Interlocked.Read(ref bytes), Interlocked.Read(ref failed));
 
@@ -56,21 +70,43 @@ public sealed class Session : IAsyncDisposable
         ObjectDisposedException.ThrowIf(disposed != 0, this);
         if (pump != null) throw new InvalidOperationException("Oturum zaten açık.");
         listener.Start(64);
-        pump = AcceptAsync(stop.Token);
+        pump = AcceptAsync(listener, false, stop.Token);
     }
 
-    private async Task AcceptAsync(CancellationToken ct)
+    // An isolated local port keeps browser checks and the CDN benchmark out of desktop status.
+    // It shares the existing route cache but can only connect to the Discord allowlist.
+    public int StartDesktop()
+    {
+        lock (sync)
+        {
+            ObjectDisposedException.ThrowIf(disposed != 0, this);
+            if (pump == null || !scope.HasDiscord) throw new InvalidOperationException("Discord oturumu açık değil.");
+            if (desktop == null)
+            {
+                var local = new TcpListener(IPAddress.Loopback, 0) { ExclusiveAddressUse = true };
+                local.Start(64);
+                desktop = local;
+                desktopPump = AcceptAsync(local, true, stop.Token);
+            }
+            return ((IPEndPoint)desktop.LocalEndpoint).Port;
+        }
+    }
+
+    private async Task AcceptAsync(TcpListener socket, bool desktopOnly, CancellationToken ct, Route? updateRoute = null)
     {
         while (!ct.IsCancellationRequested)
         {
             TcpClient client;
-            try { client = await listener.AcceptTcpClientAsync(ct).ConfigureAwait(false); }
+            try { client = await socket.AcceptTcpClientAsync(ct).ConfigureAwait(false); }
             catch (Exception e) when (ct.IsCancellationRequested && e is OperationCanceledException
                 or ObjectDisposedException or SocketException) { break; }
             catch (SocketException) { await Task.Delay(100).ConfigureAwait(false); continue; }
-            clients.RemoveWhere(task => task.IsCompleted);
-            if (clients.Count >= Limit) { client.Dispose(); continue; }
-            clients.Add(ServeAsync(client, ct));
+            lock (sync)
+            {
+                clients.RemoveWhere(task => task.IsCompleted);
+                if (clients.Count >= Limit) { client.Dispose(); continue; }
+                clients.Add(ServeAsync(client, desktopOnly, ct, updateRoute));
+            }
         }
     }
 
@@ -98,69 +134,115 @@ public sealed class Session : IAsyncDisposable
         return client.WriteAsync(Encoding.ASCII.GetBytes(msg), ct);
     }
 
-    internal static string? Destination(string line)
+    internal static (string Host, int Port)? Destination(string line)
     {
         var parts = line.Split(' ');
-        if (parts.Length != 3 || parts[0] != "CONNECT" || parts[2] is not ("HTTP/1.0" or "HTTP/1.1")
-            || !parts[1].EndsWith(":443", StringComparison.Ordinal)) return null;
-        string raw = parts[1][..^4];
+        if (parts.Length != 3 || parts[0] != "CONNECT" || parts[2] is not ("HTTP/1.0" or "HTTP/1.1")) return null;
+        int separator = parts[1].LastIndexOf(':');
+        if (separator <= 0) return null;
+        int port = parts[1][(separator + 1)..] switch { "443" => 443, "2048" => 2048, _ => 0 };
+        if (port == 0) return null;
+        string raw = parts[1][..separator];
         if (raw.Any(c => c > 127)) return null;
-        try { return Domains.Normalize(raw); }
+        try
+        {
+            var host = Domains.Normalize(raw);
+            return port == 443 || Scope.IsVoiceHost(host) ? (host, port) : null;
+        }
         catch (FormatException) { return null; }
     }
 
-    private async Task ServeAsync(TcpClient client, CancellationToken ct)
+    private async Task ServeAsync(TcpClient client, bool desktopOnly, CancellationToken ct, Route? updateRoute)
     {
         using var owner = client;
         using var handshake = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        bool connected = false;
+        bool connected = false, voice = false, gateway = false;
         try
         {
             client.NoDelay = true;
             var stream = client.GetStream();
             var token = handshake.Token;
-            handshake.CancelAfter(TimeSpan.FromSeconds(5));
-            // Leave room to recognize the delimiter just beyond the 8 KiB limit.
-            var header = new byte[8192 + 4];
-            int size = await HeaderAsync(stream, header, token).ConfigureAwait(false);
-            if (size is < 0 or > 8192)
+            (string Host, int Port) target;
+            if (updateRoute.HasValue)
             {
-                await ReplyAsync(stream, "400 Bad Request", token);
-                return;
+                // This listener carries the native updater's TLS stream, never HTTP proxy requests.
+                target = (UpdateBridge.Host, 443);
             }
-            var lines = Encoding.ASCII.GetString(header, 0, size).Split("\r\n");
-            if (lines[0] == "GET /turna.pac HTTP/1.1" &&
-                lines.Count(l => l.StartsWith("Host:", StringComparison.OrdinalIgnoreCase)) == 1 &&
-                lines.Contains($"Host: 127.0.0.1:{Port}", StringComparer.OrdinalIgnoreCase))
+            else
             {
-                await ReplyAsync(stream, "200 OK", token, scope.CreatePac(Port));
-                return;
+                handshake.CancelAfter(TimeSpan.FromSeconds(5));
+                // Leave room to recognize the delimiter just beyond the 8 KiB limit.
+                var header = new byte[8192 + 4];
+                int size = await HeaderAsync(stream, header, token).ConfigureAwait(false);
+                if (size is < 0 or > 8192)
+                {
+                    await ReplyAsync(stream, "400 Bad Request", token);
+                    return;
+                }
+                var lines = Encoding.ASCII.GetString(header, 0, size).Split("\r\n");
+                var allowed = desktopOnly ? Scope.Desktop : scope;
+                int localPort = ((IPEndPoint)client.Client.LocalEndPoint!).Port;
+                if (lines[0] == "GET /turna.pac HTTP/1.1" &&
+                    lines.Count(l => l.StartsWith("Host:", StringComparison.OrdinalIgnoreCase)) == 1 &&
+                    lines.Contains($"Host: 127.0.0.1:{localPort}", StringComparer.OrdinalIgnoreCase))
+                {
+                    await ReplyAsync(stream, "200 OK", token, allowed.CreatePac(localPort));
+                    return;
+                }
+                if (Destination(lines[0]) is not { } parsed || !allowed.Allows(parsed.Host, parsed.Port))
+                {
+                    await ReplyAsync(stream, "403 Forbidden", token);
+                    return;
+                }
+                target = parsed;
             }
-            var host = Destination(lines[0]);
-            if (host == null || !scope.Allows(host))
-            {
-                await ReplyAsync(stream, "403 Forbidden", token);
-                return;
-            }
+            voice = scope.HasDiscord && Scope.IsVoiceHost(target.Host);
             handshake.CancelAfter(TimeSpan.FromSeconds(45));
             Stream remote;
-            try { remote = await routes.OpenAsync(host, token).ConfigureAwait(false); }
+            try
+            {
+                remote = updateRoute is { } route
+                    ? await dialer.OpenAsync(UpdateBridge.Host, route, token).ConfigureAwait(false)
+                    : await routes.OpenAsync(target.Host, token, target.Port).ConfigureAwait(false);
+            }
             catch (Exception ex) when (!ct.IsCancellationRequested && ex is IOException or OperationCanceledException or SocketException)
             {
                 Interlocked.Increment(ref failed);
-                await ReplyAsync(stream, "502 Bad Gateway", ct);
+                if (desktopOnly) Interlocked.Increment(ref desktopFailures);
+                if (voice) Interlocked.Increment(ref voiceFailed);
+                if (!updateRoute.HasValue) await ReplyAsync(stream, "502 Bad Gateway", ct);
                 return;
             }
             using (remote)
             {
-                await stream.WriteAsync("HTTP/1.1 200 Connection Established\r\n\r\n"u8.ToArray(), token);
+                if (!updateRoute.HasValue)
+                    await stream.WriteAsync("HTTP/1.1 200 Connection Established\r\n\r\n"u8.ToArray(), token);
                 handshake.CancelAfter(Timeout.Infinite);
                 connected = true;
                 Interlocked.Increment(ref active);
                 Interlocked.Increment(ref opened);
+                if (voice)
+                {
+                    Interlocked.Increment(ref voiceActive);
+                    Interlocked.Increment(ref voiceOpened);
+                }
                 using var pair = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 var up = TransferAsync(stream, remote, pair.Token);
-                var down = TransferAsync(remote, stream, pair.Token);
+                void OnReply()
+                {
+                    switch (target.Host)
+                    {
+                        case "updates.discord.com": Interlocked.Increment(ref updateReplies); break;
+                        case "stable.dl2.discordapp.net": Interlocked.Increment(ref downloadReplies); break;
+                        case "discord.com": Interlocked.Increment(ref appReplies); break;
+                        case "gateway.discord.gg":
+                            gateway = true;
+                            Interlocked.Increment(ref activeGateways);
+                            Interlocked.Increment(ref gatewayReplies);
+                            break;
+                    }
+                }
+                var down = TransferAsync(remote, stream, pair.Token, desktopOnly ? OnReply : null);
                 var done = await Task.WhenAny(up, down).ConfigureAwait(false);
                 if (done.IsFaulted || done == down) pair.Cancel();
                 else pair.CancelAfter(TimeSpan.FromSeconds(3));
@@ -169,10 +251,15 @@ public sealed class Session : IAsyncDisposable
         }
         catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException
             or ObjectDisposedException) { /* Client disconnect or session stop. */ }
-        finally { if (connected) Interlocked.Decrement(ref active); }
+        finally
+        {
+            if (connected) Interlocked.Decrement(ref active);
+            if (connected && voice) Interlocked.Decrement(ref voiceActive);
+            if (gateway) Interlocked.Decrement(ref activeGateways);
+        }
     }
 
-    private async Task TransferAsync(Stream from, Stream to, CancellationToken ct)
+    private async Task TransferAsync(Stream from, Stream to, CancellationToken ct, Action? firstWrite = null)
     {
         var buffer = ArrayPool<byte>.Shared.Rent(32768);
         try
@@ -181,6 +268,8 @@ public sealed class Session : IAsyncDisposable
             while ((size = await from.ReadAsync(buffer, ct).ConfigureAwait(false)) != 0)
             {
                 await to.WriteAsync(buffer.AsMemory(0, size), ct).ConfigureAwait(false);
+                firstWrite?.Invoke();
+                firstWrite = null;
                 Interlocked.Add(ref bytes, size);
             }
         }
@@ -193,8 +282,11 @@ public sealed class Session : IAsyncDisposable
         try
         {
             await stop.CancelAsync().ConfigureAwait(false);
+            if (bridge != null) await bridge.DisposeAsync().ConfigureAwait(false);
             listener.Stop();
+            lock (sync) desktop?.Stop();
             if (pump != null) await pump.ConfigureAwait(false);
+            if (desktopPump != null) await desktopPump.ConfigureAwait(false);
             await Task.WhenAll(clients).ConfigureAwait(false);
         }
         finally

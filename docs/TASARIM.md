@@ -1,17 +1,35 @@
-# Bağlantı nasıl kuruluyor?
+# Bağlantı mimarisi
 
-1. [Scope](../src/Turna.Core/Targets.cs) seçimi normalleştirir. Discord ve Roblox aileleri etiket sınırında eşleşir. Özel site yalnızca tam eşleşir. IP, kullanıcı bilgisi, URL ve bağlantı noktası kabul edilmez.
-2. [Session](../src/Turna.Core/Session.cs) sadece IPv4 geri döngü adresinde dinler. PAC dosyası HTTPS ve WSS için vekil sunucu seçer. Bağlantı sunucusu kapsamı tekrar denetler ve sadece 443’e CONNECT kabul eder. İstek başlığı 8 KiB, yerel istemci sayısı 128 ile sınırlıdır.
-3. [Routes](../src/Turna.Core/Routes.cs) her hedefin ilk başarılı yöntemini bellekte tutar. Aynı alan adına eşzamanlı gelen istekler bir kontrolü paylaşır. Başarılı taşıma yolu beş dakika, ulaşılamayan hedef 15 saniye sonra tekrar denenir. İlk listede bulunmayan izinli alt alanlar kullanıldıklarında TLS ile sınanır.
-4. [Dialer](../src/Turna.Core/Dialer.cs) çözülen IPv4 ve IPv6 adreslerini süzer. Yerel, özel ve belgeler için ayrılan adreslere bağlantıyı reddeder. Kabul edilen IP’ye doğrudan bağlanır. HTTPS üzerinden DNS için [Cloudflare](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-json/) veya [Google](https://developers.google.com/speed/public-dns/docs/doh/json) kullanılabilir. Sistem DNS’i tek başına da seçilebilir.
-5. [Probes](../src/Turna.Core/Probes.cs) sunucunun TLS kimliğini ve hedefe göre HTTP, içerik türü veya WebSocket yanıtını sınar. Başarısızlıklar yalnızca türleriyle raporlanır. Yönlendirme izlenmez. TLS ile ulaşılabilen bir sunucunun HTTP hatası kullanıcıya iletilebilir fakat yeşil kontrol üretmez.
-6. [OpeningStream](../src/Turna.Core/OpeningStream.cs) gerektiğinde ilk açık ClientHello iletisini iki TLS kaydında taşır veya iki ayrı TCP yazımı yapar. [TLS kayıt katmanı](https://www.rfc-editor.org/rfc/rfc8446.html#section-5.1) bir el sıkışma iletisinin ardışık kayıtlara bölünmesine izin verir. El sıkışma içeriği ve sonraki kayıtlar korunur. TCP yığını ayrı yazımları birleştirebilir. Her sunucu her yöntemi kabul etmeyebilir.
-7. Tarayıcı veya [Electron tabanlı uygulama](https://www.electronjs.org/docs/latest/api/command-line-switches#--proxy-serveraddressport) kendi TLS bağlantısını kurar. Turna bu oturumun özel anahtarlarına erişmez, kök sertifika kurmaz veya HTTPS gövdesini çözmez. Bağımsız test isteklerinin yanıtları kullanıcı oturumlarından ayrıdır.
+Turna, Windows’ta kullanıcı oturumunda çalışan bir WPF arayüzünden ve .NET ağ kitaplığından oluşur. İstemci kendi TLS oturumunu kurar ve sunucu sertifikasını doğrular. Turna kök sertifika yüklemez ve geçen HTTPS içeriğini çözmez.
 
-## Bilinen sınırlar
+## Bağlantı yolları
 
-- Oturumu başlatmak, zaten açık tarayıcılara veya uygulamalara etki etmez. Hedefleri değiştirdiğinde önceki Turna tarayıcı pencerelerinin tümünü kapat. Tarayıcı PAC dosyasını önbelleğe alabilir.
-- Tarayıcı PAC indirmede başarısız olursa doğrudan bağlanmayı deneyebilir. Bu araç bir erişim denetimi veya kimlik gizleme sistemi değildir.
-- Aynı bilgisayardaki süreçler açık vekil sunucuya ulaşabilir. Sunucu bağlantı hedefini denetler. Uçtan uca şifreli bağlantılardaki her isteğin içeriğini veya gerçek uygulama kimliğini denetlemez.
-- Birden fazla deneme gerekirse ilk bağlantı süresi uzar. Her deneme en fazla altı saniye sürer. Oturumu durdurmak bekleyen işlemleri iptal eder.
-- Turna bilinen bazı ağ araçlarının işlem adlarını kontrol eder. Araç adı rapora yazılmaz. Saptanamayan hizmetler de ölçümü etkileyebilir.
+| Kaynak | Giriş | İzin verilen hedefler |
+| --- | --- | --- |
+| Edge veya Chrome | Varsayılan `127.0.0.1:17653` üzerinden PAC ve CONNECT | Seçili alan adları |
+| Discord masaüstü | Ayrı bir yerel port, PAC ve işlem düzeyinde HTTPS vekili | Discord alan adları |
+| Geçici onarım | Yalnızca etkin olduğu sürede `127.0.0.27:443` | Sabit `updates.discord.com:443` |
+| Ses verisi | Discord’un kendi UDP bağlantısı | Discord’un seçtiği ses sunucusu |
+
+- [Scope](../src/Turna.Core/Targets.cs) alan adlarını etiket sınırında eşleştirir. Özel hedef yalnızca girilen tam addır. PAC, seçili HTTPS ve WSS isteklerini yerel vekile gönderir. Diğer sitelere doğrudan bağlanır.
+- [Session](../src/Turna.Core/Session.cs) hedefi tekrar denetler. 443 dışında yalnızca Discord seçiliyken `*.discord.media:2048` kabul edilir. Başlık sınırı 8 KiB, toplam eşzamanlı bağlantı sınırı 128’dir. Varsayılan port doluysa uygulama boş bir yerel port seçebilir. Güncel PAC adresi Ayarlar ekranındadır.
+- [DiscordDesktop](../src/Turna.Core/DiscordDesktop.cs) önce resmî kurulum başlatıcısını, eski kurulumlarda sürüm klasörünü kullanır. [Electron PAC ayarı](https://www.electronjs.org/docs/latest/api/command-line-switches#--proxy-pac-urlurl) ve `HTTPS_PROXY` yalnızca yeni işlem ağacına verilir. Bazı güncelleyiciler bu ayarları kullanmaz.
+- Masaüstü bağlantısı için ayrı port, tarayıcı ve tanılama isteklerinin masaüstü göstergelerini tetiklemesini önler. Yanıt göstergesi o hedefteki ilk geri iletimi sayar. Uygulama kimliğini veya hesap girişini kanıtlamaz.
+
+## Yol seçimi
+
+[Routes](../src/Turna.Core/Routes.cs) aynı hedef ve port için eşzamanlı denetimleri birleştirir. Yerleşik hedeflerde ve Discord ses sunucularında sistem DNS’i ve isteğe bağlı şifreli DNS ile sertifikası doğrulanan bağlantılar ölçülür. Birden fazla yöntem çalışırsa üçer TLS örneği alınır. Son denemesi başarısız yöntem elenir. Başarı sayısı yüksek, ardından ortanca süresi kısa olan yöntem seçilir. Alan adı başına ilk sorgu süresi de ölçüme girebilir.
+
+[Probes](../src/Turna.Core/Probes.cs) seçilen yöntemle hedefe özel kontrolü yapar. Bir taşıma hatasında sonraki aday denenebilir. Sunucu HTTP hatası döndürürse hata olduğu gibi raporlanır. Özel siteler ve diğer alt alanlarda ilk çalışan yöntem kullanılır. Başarılı bağlantılar beş dakika, ulaşılamayan hedefler yaklaşık 15 saniye bellekte tutulur.
+
+[Dialer](../src/Turna.Core/Dialer.cs) özel ve ayrılmış IP aralıklarını eler. Doğrulanan IP’ye bağlanır. [OpeningStream](../src/Turna.Core/OpeningStream.cs) ilk TLS iletisini gerektiğinde iki TCP yazımı veya [iki TLS kaydı](https://www.rfc-editor.org/rfc/rfc8446.html#section-5.1) ile gönderir. El sıkışma verisi ve sonraki kayıtlar değişmez.
+
+## Geçici güncelleme onarımı
+
+[UpdateBridge](../src/Turna.Core/UpdateBridge.cs) şifreli DNS ile sınanmış yolu sabitler. Windows’taki yerel kayda geri dönmez. Dinleyici yalnızca sabit hedefe veri taşır. Bu özellik genel bir 443 vekili açmaz.
+
+[UpdateHelper](../src/Turna/UpdateHelper.cs) Windows onayıyla ayrı bir işlem olarak çalışır. Kullanıcıya özel erişim listesi ve işlem kimlikleriyle denetlenen yerel kanaldan başlatma ve durdurma sinyallerini alır. [UpdateHosts](../src/Turna.Core/UpdateHosts.cs) sabit Windows dosyası ve sabit ad ile çalışır. Bir dosya yolu veya hedef adres parametresi kabul etmez. Mevcut bir eşleme varsa ekleme durur. Normal kapanışta, süre dolduğunda veya arayüzle iletişim kesildiğinde işaretli kayıt kaldırılır. [Kurtarma adımları](DISCORD.md)
+
+## Sınırlar
+
+PAC kullanmayan istemciler doğrudan bağlanabilir. Tarayıcı profilindeki önceki pencereleri, hedefleri veya dinleme portunu değiştirmeden önce kapat. Ağını değiştirdiğinde yeniden ölç. Yerel kullanıcıların tümü açık portları kullanabilir. UDP denetimi isteğe bağlıdır ve [Cloudflare STUN](https://developers.cloudflare.com/realtime/turn/) üzerinden yapılır. Bağlantı süreleri ağ ve sunucu yüküne bağlıdır.

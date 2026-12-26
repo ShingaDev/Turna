@@ -10,12 +10,16 @@ using Turna.Core;
 internal static partial class Suite
 {
     // Only the test assembly can supply a local destination.
-    private sealed class LocalDialer(int port) : IDialer
+    private sealed class LocalDialer(int localPort) : IDialer
     {
-        public async ValueTask<Stream> OpenAsync(string host, Route route, CancellationToken ct)
+        public int LastPort { get; private set; }
+        public string? LastHost { get; private set; }
+        public async ValueTask<Stream> OpenAsync(string host, Route route, CancellationToken ct, int port = 443)
         {
+            LastPort = port;
+            LastHost = host;
             var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-            await socket.ConnectAsync(IPAddress.Loopback, port, ct);
+            await socket.ConnectAsync(IPAddress.Loopback, localPort, ct);
             return new NetworkStream(socket, true);
         }
     }
@@ -31,6 +35,93 @@ internal static partial class Suite
 
     private static async Task NetworkTests()
     {
+        await Test("The desktop port is Discord-only and cannot be enabled for a web-only session", async () =>
+        {
+            await using var web = new Session(new Scope(false, true, null), Resolver.SystemOnly, 0, new NoDial(), Ready);
+            web.Start();
+            Reject<InvalidOperationException>(() => web.StartDesktop());
+            await using var mixed = new Session(new Scope(true, true, "example.com"), Resolver.Google, 0, new NoDial(), Ready);
+            Reject<InvalidOperationException>(() => mixed.StartDesktop());
+            mixed.Start();
+            int port = mixed.StartDesktop();
+            Require(port == mixed.StartDesktop() && port != mixed.Port);
+            var pac = await Request(port, $"GET /turna.pac HTTP/1.1\r\nHost: 127.0.0.1:{port}");
+            Require(pac.Contains("discord.com") && pac.Contains($"PROXY 127.0.0.1:{port}") &&
+                !pac.Contains("example.com") && !pac.Contains("roblox.com"));
+            Require((await Request(port, "CONNECT example.com:443 HTTP/1.1")).StartsWith("HTTP/1.1 403"));
+            Require((await Request(port, "CONNECT www.roblox.com:443 HTTP/1.1")).StartsWith("HTTP/1.1 403"));
+            await mixed.DisposeAsync();
+            Reject<ObjectDisposedException>(() => mixed.StartDesktop());
+            using var available = new TcpListener(IPAddress.Loopback, port);
+            available.Start();
+        });
+        await Test("A browser request or TCP open cannot report desktop progress without a reply", async () =>
+        {
+            using var server = new TcpListener(IPAddress.Loopback, 0);
+            server.Start();
+            var dialer = new LocalDialer(((IPEndPoint)server.LocalEndpoint).Port);
+            await using var proxy = new Session(new Scope(true, false, null), Resolver.SystemOnly, 0, dialer, Ready);
+            proxy.Start();
+            int desktop = proxy.StartDesktop();
+            foreach (var (port, host) in new[] { (proxy.Port, "updates.discord.com"), (desktop, "updates.discord.com"),
+                         (desktop, "gateway.discord.gg") })
+            {
+                using var client = new TcpClient();
+                await client.ConnectAsync(IPAddress.Loopback, port);
+                var stream = client.GetStream();
+                await stream.WriteAsync(Encoding.ASCII.GetBytes($"CONNECT {host}:443 HTTP/1.1\r\n\r\n"));
+                using var remote = await server.AcceptTcpClientAsync();
+                await stream.ReadExactlyAsync(new byte["HTTP/1.1 200 Connection Established\r\n\r\n"u8.Length]);
+                if (host == "updates.discord.com") Require(proxy.Desktop == default);
+                else Require(proxy.Desktop.UpdateReplies == 1 && proxy.Desktop.GatewayReplies == 0);
+                await remote.GetStream().WriteAsync("abc"u8.ToArray());
+                await stream.ReadExactlyAsync(new byte[3]);
+                if (port == desktop)
+                {
+                    for (var i = 0; i < 100 && (host == "updates.discord.com"
+                        ? proxy.Desktop.UpdateReplies == 0 : proxy.Desktop.GatewayReplies == 0); i++) await Task.Delay(5);
+                    Require(proxy.Desktop.UpdateReplies == 1);
+                }
+                else Require(proxy.Desktop == default);
+            }
+            await proxy.DisposeAsync();
+            Require(proxy.Desktop == new DesktopTraffic(1, 0, 0, 1, 0, 0));
+        });
+        await Test("Voice port requires Discord scope, not just an exact host", async () =>
+        {
+            const string name = "eu.discord.media";
+            await using var proxy = new Session(new Scope(false, false, name), Resolver.SystemOnly, 0, new NoDial(), Ready);
+            proxy.Start();
+            Require((await Request(proxy.Port, $"CONNECT {name}:2048 HTTP/1.1")).StartsWith("HTTP/1.1 403"));
+            Require(proxy.Voice == default);
+        });
+        await Test("Voice signaling routes keep the port, relay bytes and close live counters", async () =>
+        {
+            using var server = new TcpListener(IPAddress.Loopback, 0);
+            server.Start();
+            var dialer = new LocalDialer(((IPEndPoint)server.LocalEndpoint).Port);
+            var ports = new System.Collections.Concurrent.ConcurrentBag<int>();
+            await using var proxy = new Session(new Scope(true, false, null), Resolver.SystemOnly, 0, dialer,
+                (t, r, ct) => { ports.Add(t.Port); return Ready(t, r, ct); });
+            proxy.Start();
+            foreach (int port in new[] { 443, 2048 })
+            {
+                using var client = new TcpClient();
+                await client.ConnectAsync(IPAddress.Loopback, proxy.Port);
+                var stream = client.GetStream();
+                await stream.WriteAsync(Encoding.ASCII.GetBytes($"CONNECT eu.discord.media:{port} HTTP/1.1\r\n\r\n"));
+                using var remote = await server.AcceptTcpClientAsync();
+                var head = new byte["HTTP/1.1 200 Connection Established\r\n\r\n"u8.Length];
+                await stream.ReadExactlyAsync(head);
+                Require(head.AsSpan().StartsWith("HTTP/1.1 200 "u8) && dialer.LastPort == port && ports.Contains(port));
+                await remote.GetStream().WriteAsync("abc"u8.ToArray());
+                var bytes = new byte[3];
+                await stream.ReadExactlyAsync(bytes);
+                Require(bytes.AsSpan().SequenceEqual("abc"u8) && proxy.Voice.Active >= 1);
+            }
+            await proxy.DisposeAsync();
+            Require(proxy.Voice == new VoiceTraffic(0, 2, 0));
+        });
         var scope = new Scope(false, false, "example.com");
         await Test("PAC limited to loopback origin, selected host and HTTPS/WSS", async () =>
         {

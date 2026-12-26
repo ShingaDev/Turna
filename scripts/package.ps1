@@ -5,7 +5,7 @@ Push-Location -LiteralPath $repo
 try {
     $version = ([xml](Get-Content -LiteralPath 'Directory.Build.props' -Raw)).Project.PropertyGroup.Version
     $out = Join-Path $repo 'artifacts'
-    $stage = Join-Path $out 'Turna-win-x64'
+    $stage = Join-Path $out "Turna-$version-win-x64"
     $zip = Join-Path $out "Turna-$version-win-x64.zip"
     dotnet publish src/Turna -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o $stage
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }

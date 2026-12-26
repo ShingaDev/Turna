@@ -10,7 +10,7 @@ body:
     id: version
     attributes:
       label: Turna ve Windows sürümleri
-      placeholder: "0.1.0-preview.1 / Windows 11"
+      placeholder: "0.2.0-preview.1 / Windows 11"
     validations:
       required: true
   - type: dropdown
@@ -18,13 +18,20 @@ body:
     attributes:
       label: Etkilenen hedef
       options:
-        - Discord masaüstü
+        - Discord masaüstü açılışı
+        - Discord güncelleme döngüsü
+        - Discord sesli sohbet
         - Discord web
         - Roblox web
         - Özel site
         - Diğer
     validations:
       required: true
+  - type: input
+    id: state
+    attributes:
+      label: Son görünen durum
+      placeholder: "Örneğin Güncelleme yanıtı yok veya Discord geçidi açık"
   - type: textarea
     id: actual
     attributes:

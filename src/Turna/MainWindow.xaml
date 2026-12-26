@@ -27,7 +27,7 @@
                     </Button>
                     <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="12,14,12,0" Padding="3,17,0,0">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="v0.1.0" Foreground="{StaticResource Muted}" FontSize="12"/>
+                            <TextBlock Text="v0.2.0" Foreground="{StaticResource Muted}" FontSize="12"/>
                             <Border Margin="9,0,0,0" Background="#253244" CornerRadius="5" Padding="7,3">
                                 <TextBlock Text="Ön izleme" FontWeight="Medium" FontSize="11" Foreground="#BBCADB"/>
                             </Border>
@@ -45,6 +45,12 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Icon}" Text="&#xE9D9;" Margin="0,0,13,0"/>
                             <TextBlock Text="Ölçümler"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource Side}" x:Name="VoiceNav" Click="Navigate">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE7F6;" Margin="0,0,13,0"/>
+                            <TextBlock Text="Sesli sohbet"/>
                         </StackPanel>
                     </Button>
                     <Button Style="{StaticResource Side}" x:Name="SettingsNav" Click="Navigate">
@@ -106,7 +112,7 @@
                         <Border Background="{StaticResource Horizon}" CornerRadius="17" Height="198">
                             <Grid>
                                 <Image Source="{StaticResource Crane}" HorizontalAlignment="Right"
-                                       Width="128" Margin="0,0,74,42" RenderTransformOrigin="0.5,0.5">
+                                       Width="116" Margin="0,0,48,32" RenderTransformOrigin="0.5,0.5">
                                     <Image.RenderTransform><RotateTransform Angle="-5"/></Image.RenderTransform>
                                 </Image>
                                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" Margin="28,0,0,0">
@@ -115,21 +121,35 @@
                                         <TextBlock x:Name="StatusTag" Text="OTURUM KAPALI" FontSize="11"
                                                    FontWeight="Bold" Margin="8,0,0,0" Foreground="#BED2DE"/>
                                     </StackPanel>
-                                    <TextBlock x:Name="HeroTitle" Text="Bağlanmaya hazır" FontWeight="SemiBold"
+                                    <TextBlock x:Name="HeroTitle" Text="Discord masaüstü" FontWeight="SemiBold"
                                                FontSize="28" Margin="0,7,0,3"/>
-                                    <TextBlock x:Name="HeroDesc" Text="Turna her hedef için bağlantıyı ayrı ayrı sınar."
-                                               FontSize="14" Foreground="#C0D4E0"/>
-                                    <Button x:Name="Primary" Style="{StaticResource Accent}" Click="ToggleSession"
-                                            HorizontalAlignment="Left" Margin="0,19,0,0" MinWidth="155">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock x:Name="Power" Style="{StaticResource Icon}" Text="&#xE7E8;" Margin="0,0,9,0"/>
-                                            <TextBlock x:Name="PrimaryLabel" Text="Oturumu başlat"/>
-                                        </StackPanel>
-                                    </Button>
+                                    <TextBlock x:Name="HeroDesc" Text="Güncelleme ve bağlantı denetiminden sonra Discord açılır."
+                                               FontSize="14" Foreground="#C0D4E0" MaxWidth="474" HorizontalAlignment="Left" TextWrapping="Wrap"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                                        <Button x:Name="QuickLaunch" Click="LaunchDesktop" Style="{StaticResource Accent}"
+                                                Content="Discord’u aç" Margin="0,0,10,0"/>
+                                        <Button x:Name="Primary" Style="{StaticResource Accent}" Click="ToggleSession" MinWidth="145">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock x:Name="Power" Style="{StaticResource Icon}" Text="&#xE7E8;" Margin="0,0,9,0"/>
+                                                <TextBlock x:Name="PrimaryLabel" Text="Oturumu başlat"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
+                        <Border x:Name="UpdatePanel" Visibility="Collapsed" Style="{StaticResource Panel}" Margin="0,14,0,0" Padding="18,13">
+                            <DockPanel>
+                                <Button x:Name="RepairButton" DockPanel.Dock="Right" Click="ToggleRepair" Content="Geçici onarımı başlat"
+                                        VerticalAlignment="Center" Margin="14,0,0,0"/>
+                                <StackPanel>
+                                    <TextBlock x:Name="RepairTitle" Text="Discord güncellemede takıldı mı?" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="RepairHint" Style="{StaticResource Caption}" Margin="0,4,0,0"
+                                               Text="Yönetici onayıyla yalnızca updates.discord.com, hosts dosyasında en fazla 3 dakika Turna’ya yönlendirilir. Tüm Windows kullanıcılarını etkiler."/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
                         <DockPanel Margin="0,22,0,13">
                             <TextBlock x:Name="Selection" DockPanel.Dock="Right" Style="{StaticResource Caption}" Text="1 hedef seçili"/>
                             <TextBlock Style="{StaticResource Heading}" Text="Hedefler"/>
@@ -140,7 +160,7 @@
                                     <CheckBox x:Name="Discord" Style="{StaticResource Switch}" DockPanel.Dock="Right"
                                               AutomationProperties.Name="Discord" IsChecked="True" Click="SelectTarget"/>
                                     <StackPanel x:Name="DiscordLaunch" Orientation="Horizontal" DockPanel.Dock="Right" Visibility="Collapsed">
-                                        <Button Click="LaunchDesktop" Content="Uygulamayı aç" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                        <Button x:Name="DesktopButton" Click="LaunchDesktop" Content="Masaüstünde aç" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                         <Button Click="LaunchWeb" Tag="Discord" Content="Web  ↗" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <Border Background="#2A3157" Width="42" Height="42" CornerRadius="12" Margin="0,0,15,0">
@@ -148,7 +168,7 @@
                                     </Border>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="Discord" FontWeight="SemiBold" FontSize="15"/>
-                                        <TextBlock x:Name="DiscordSub" Text="Masaüstü ve web" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="DiscordSub" Text="Masaüstü, web ve sesli sohbet" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                                 <Border Height="1" Background="{StaticResource Line}"/>
@@ -248,14 +268,92 @@
                             </StackPanel>
                         </Border>
                         <TextBlock Style="{StaticResource Caption}" Margin="2,16,0,0"
-                                   Text="Süreler her denemenin toplam süresidir. Kart ve JSON dosyası IP adreslerini, kullanıcı adını ve özel sitenin alan adını içermez."/>
+                                   Text="Her satırdaki süre son kontrole aittir. TLS denemelerini görmek için satırı genişlet. Seçimde önce başarı sayısı, sonra ortanca süre kullanılır. Özel sitelerde ilk çalışan yol seçilir."/>
+                        <Button x:Name="CompareNav" Click="Navigate" Content="Gelişmiş HTTPS testi  →" Style="{StaticResource Ghost}" Margin="0,10,0,0" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                    <StackPanel x:Name="VoicePage" Visibility="Collapsed">
+                        <Border Background="{StaticResource Horizon}" CornerRadius="16" Padding="24,20">
+                            <StackPanel>
+                                <TextBlock Text="DISCORD   /   DENEYSEL" Foreground="{StaticResource Mint}" FontSize="11" FontWeight="Bold"/>
+                                <TextBlock x:Name="VoiceTitle" Text="Ses kanalına bağlan" FontSize="24" FontWeight="SemiBold" Margin="0,6,0,4"/>
+                                <TextBlock x:Name="VoiceHint" MaxWidth="444" HorizontalAlignment="Left" Text="Bağlantı ekranında Discord’u seç ve oturumu başlat." Style="{StaticResource Caption}"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                                    <Button x:Name="VoiceHome" Style="{StaticResource Accent}" Click="GoHome" Content="Bağlantıya git"/>
+                                    <StackPanel x:Name="VoiceLaunch" Orientation="Horizontal" Visibility="Collapsed">
+                                        <Button Click="LaunchWeb" Tag="Discord" Content="Discord Web  ↗" Style="{StaticResource Accent}" Margin="0,0,10,0"/>
+                                        <Button Click="LaunchDesktop" Content="Masaüstünde aç"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="Bağlantı durumu" Style="{StaticResource Heading}" Margin="0,21,0,12"/>
+                        <Border Style="{StaticResource Panel}" Padding="21,17">
+                            <StackPanel>
+                                <DockPanel>
+                                    <TextBlock x:Name="VoiceSignal" DockPanel.Dock="Right" Style="{StaticResource Caption}" Text="Oturum kapalı"/>
+                                    <TextBlock Text="Discord ses sunucusu" FontWeight="SemiBold"/>
+                                </DockPanel>
+                                <TextBlock x:Name="VoiceDetail" Margin="0,5,0,0" Style="{StaticResource Caption}"
+                                           Text="Kanal seçtiğinde açılan discord.media bağlantıları burada görünür."/>
+                                <Border Height="1" Background="{StaticResource Line}" Margin="0,17"/>
+                                <DockPanel>
+                                    <Button x:Name="VoiceCheck" DockPanel.Dock="Right" Content="UDP’yi sına" Click="CheckVoice"/>
+                                    <StackPanel>
+                                        <TextBlock Text="Doğrudan UDP" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="UdpResult" Style="{StaticResource Caption}" Margin="0,4,8,0" Text="Henüz ölçülmedi" AutomationProperties.LiveSetting="Polite"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <TextBlock Margin="0,8,0,0" Style="{StaticResource Caption}"
+                                           Text="Bu test Cloudflare STUN sunucusuna küçük bir UDP isteği gönderir. Mikrofonu açmaz. Süre, Discord’daki görüşme gecikmeni göstermez."/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Style="{StaticResource Caption}" Margin="2,16,0,0"
+                                   Text="Turna ses kanalının kontrol bağlantısını taşır. Ses verisini Discord doğrudan UDP ile gönderir. UDP engelliyse görüşme kurulamayabilir. Sesi doğrulamak için Discord’da bir kanala katıl ve bağlantı göstergesini kontrol et."/>
+                    </StackPanel>
+                    <StackPanel x:Name="ComparisonPage" Visibility="Collapsed">
+                        <Button Content="←  Ölçümlere dön" Click="ShowResults" Style="{StaticResource Ghost}" Margin="0,0,0,12" HorizontalAlignment="Left"/>
+                        <DockPanel Margin="0,0,0,16">
+                            <Button x:Name="SaveComparison" Click="ExportComparison" Content="JSON kaydet" DockPanel.Dock="Right" IsEnabled="False" VerticalAlignment="Center"/>
+                            <StackPanel>
+                                <TextBlock Text="Discord CDN  ·  HTTPS" Style="{StaticResource Heading}"/>
+                                <TextBlock Style="{StaticResource Caption}" Text="Her araç için aynı görsel, 12 yeni bağlantı ve aynı istemciyle 12 istek."/>
+                            </StackPanel>
+                        </DockPanel>
+                        <Border Style="{StaticResource Panel}" Padding="18,16">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.2*"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="95"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Ağ aracı" Style="{StaticResource Caption}"/>
+                                    <TextBlock Grid.Column="1" Text="Yeni bağlantı" Style="{StaticResource Caption}"/>
+                                    <TextBlock Grid.Column="2" Text="Aynı istemci" Style="{StaticResource Caption}"/>
+                                </Grid>
+                                <StackPanel x:Name="ComparisonRows"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Background="#182E3B" Margin="0,14,0,0" CornerRadius="13" Padding="18,15">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button x:Name="CancelComparison" DockPanel.Dock="Right" Content="İptal et" Click="CancelRun" Visibility="Collapsed"/>
+                                    <TextBlock x:Name="RunLabel" FontWeight="SemiBold" Text="Ölçmek istediğin aracın satırından başla." TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                                </DockPanel>
+                                <ProgressBar x:Name="RunProgress" Height="4" Foreground="{StaticResource Mint}" Background="{StaticResource Line}" BorderThickness="0" Margin="0,10,0,0" Visibility="Collapsed"/>
+                                <TextBlock x:Name="RunDetail" Style="{StaticResource Caption}" Margin="0,5,0,0"
+                                           Text="Turna kendi geçici oturumunu açabilir. Diğer araçlar için Turna oturumunu durdur ve yalnızca ölçeceğin aracı çalıştır."/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Style="{StaticResource Caption}" Margin="2,15,0,0"
+                                   Text="Üstte ortanca süre, altında p95 ve başarı sayısı yer alır. 12 örnekte p95 en yavaş başarılı istektir. Bu test oyun veya ses gecikmesini ölçmez."/>
+                        <TextBlock Style="{StaticResource Caption}" Margin="2,9,0,0"
+                                   Text="SplitWire için sistem genelinde çalışan bir profil gerekir. Turna, bilinen işlem ve hizmetleri kontrol eder. Her paketin izlediği yolu belirleyemez. Sonuçlar pencere kapanana kadar saklanır."/>
                     </StackPanel>
                     <StackPanel x:Name="Options" Visibility="Collapsed">
                         <Border Style="{StaticResource Panel}" Padding="22,18">
                             <StackPanel>
                                 <TextBlock Text="Alan adı çözümleme" Style="{StaticResource Heading}"/>
                             <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,15"
-                                           Text="Turna önce sistem DNS’ini dener. Bağlantı kurulamazsa seçtiğin sağlayıcıya alan adını HTTPS üzerinden sorabilir. Windows’un DNS ayarı değişmez."/>
+                                           Text="Turna, Discord ve Roblox için sistem DNS’iyle seçtiğin şifreli DNS sağlayıcısını karşılaştırır. Seçili alan adları sağlayıcıya iletilebilir. Windows’un DNS ayarı değişmez."/>
                                 <StackPanel x:Name="DnsChoices">
                                     <RadioButton x:Name="Cloud" IsChecked="True" GroupName="Resolver" Content="Otomatik · Cloudflare (1.1.1.1)"/>
                                     <RadioButton x:Name="Google" GroupName="Resolver" Content="Otomatik · Google (8.8.8.8)"/>
@@ -277,15 +375,26 @@
                                            Text="Tarayıcıya elle adres eklediysen çıkmadan önce kaldır. Turna bu ayarı kendiliğinden değiştirmez."/>
                             </StackPanel>
                         </Border>
+                        <Border Style="{StaticResource Panel}" Padding="22,18" Margin="0,16,0,0">
+                            <DockPanel>
+                                <Button x:Name="RestoreButton" DockPanel.Dock="Right" Click="RestoreHosts" VerticalAlignment="Center"
+                                        Margin="14,0,0,0" Content="Geçici kaydı temizle"/>
+                                <StackPanel>
+                                    <TextBlock Text="Güncelleme onarımını geri al" Style="{StaticResource Heading}"/>
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,5,0,0"
+                                               Text="Elektrik kesintisi gibi durumlarda yalnızca Turna’nın işaretli hosts kaydını kaldırır. Yönetici onayı gerekir."/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
                     </StackPanel>
                     <StackPanel x:Name="Guide" Visibility="Collapsed">
                         <Border Style="{StaticResource Panel}" Padding="24,20">
                             <StackPanel>
                                 <TextBlock Text="İlk bağlantı" Style="{StaticResource Heading}"/>
-                                <TextBlock Margin="0,12,0,4" Text="1   Hedefleri seç ve oturumu başlat." FontWeight="SemiBold"/>
-                                <TextBlock Style="{StaticResource Caption}" Text="Turna önce sistem bağlantını dener. Gerektiğinde şifreli DNS’i ve ilk TLS iletisini iki kayıt ya da iki TCP yazımıyla göndermeyi sınar. Her alan adı için ayrı karar verir."/>
+                                <TextBlock Margin="0,12,0,4" Text="1   Discord’u aç veya hedefleri seçip oturum başlat." FontWeight="SemiBold"/>
+                                <TextBlock Style="{StaticResource Caption}" Text="Turna, Discord ve Roblox için TLS bağlantılarını ölçer. Kararlı yollar içinden ortanca süresi en kısa olanı seçer. Özel sitelerde ilk çalışan yöntemi kullanır."/>
                                 <TextBlock Margin="0,16,0,4" Text="2   Siteyi veya Discord’u Turna içinden aç." FontWeight="SemiBold"/>
-                                <TextBlock Style="{StaticResource Caption}" Text="Web düğmesi ayrı bir Edge veya Chrome profili kullanır. Açık Discord’u önce sistem tepsisinden kapat. Turna açık uygulamalara müdahale etmez. Tüm testler doğrudan geçtiyse normal bağlantını da kullanabilirsin."/>
+                                <TextBlock Style="{StaticResource Caption}" Text="Web ayrı bir Edge veya Chrome profili kullanır. Discord açıksa Turna kapatmanı bekler. Turna, Discord’u yerel bağlantı ayarlarıyla başlatır. Güncelleme takılırsa Bağlantı ekranından geçici onarımı başlatabilirsin."/>
                                 <TextBlock Margin="0,16,0,4" Text="3   İşin bittiğinde oturumu durdur." FontWeight="SemiBold"/>
                                 <TextBlock Style="{StaticResource Caption}" Text="Turna’dan açtığın pencereleri önce kapat. Hedefleri değiştirince tarayıcı profilini yeniden aç. Sağ üstteki aşağı ok Turna’yı sistem tepsisine gizler. Çıkış, yerel bağlantıları kapatır."/>
                             </StackPanel>
@@ -294,7 +403,7 @@
                             <StackPanel>
                                 <TextBlock Text="Kapsam ve gizlilik" Style="{StaticResource Heading}"/>
                                 <TextBlock Style="{StaticResource Caption}" Margin="0,9,0,0"
-                                           Text="Turna bir VPN değildir. IP adresini gizlemez. Yalnızca seçili HTTPS ve WSS bağlantılarını taşır. Discord ses trafiği, UDP, Roblox oyun istemcisi ve ağdaki IP engelleri kapsam dışındadır."/>
+                                           Text="Turna IP adresini gizlemez. Seçili HTTPS ve WSS bağlantılarını taşır. Discord ses verisi doğrudan UDP ile gider. UDP tüneli, Roblox oyun istemcisi ve IP engelleri kapsam dışındadır."/>
                                 <TextBlock Style="{StaticResource Caption}" Margin="0,9,0,0"
                                            Text="Trafik içeriği kaydedilmez. Tarayıcı çerezleri ve oturum bilgileri bilgisayarındaki ayrı profilde kalabilir. Bilgisayardaki başka programlar da açık yerel porta erişebilir."/>
                             </StackPanel>

@@ -7,31 +7,6 @@ internal static class Launcher
 {
     private static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
-    public static void Discord(int port)
-    {
-        var open = Process.GetProcessesByName("Discord");
-        foreach (var item in open) item.Dispose();
-        if (open.Length > 0)
-            throw new InvalidOperationException("Discord açık. Sistem tepsisinden Discord’u kapatıp tekrar dene veya Web’i aç.");
-
-        var root = Path.Combine(Local, "Discord");
-        if (Directory.Exists(root))
-        {
-            var app = Directory.EnumerateDirectories(root, "app-*")
-                .Select(dir => (File: Path.Combine(dir, "Discord.exe"),
-                    Version: Version.TryParse(Path.GetFileName(dir)[4..], out var v) ? v : null))
-                .Where(item => item.Version != null && File.Exists(item.File))
-                .OrderByDescending(item => item.Version)
-                .Select(item => item.File).FirstOrDefault();
-            if (app != null)
-            {
-                Start(app, $"--proxy-server=http://127.0.0.1:{port}");
-                return;
-            }
-        }
-        throw new InvalidOperationException("Discord’un standart Windows kurulumu bulunamadı. Web düğmesini kullanabilirsin.");
-    }
-
     public static void Browser(string pacUrl, string url)
     {
         string[] bases =

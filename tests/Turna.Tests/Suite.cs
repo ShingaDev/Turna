@@ -50,8 +50,8 @@ internal static partial class Suite
         Test("No empty scope or duplicate probe", () =>
         {
             Reject<ArgumentException>(() => new Scope(false, false, null));
-            Require(new Scope(true, false, "Discord.com").Targets.Count == 4);
-            Require(new Scope(true, true, "help.discord.com").Targets.Count == 6);
+            Require(new Scope(true, false, "Discord.com").Targets.Count == 5);
+            Require(new Scope(true, true, "help.discord.com").Targets.Count == 7);
         });
         Test("Suffix boundary and exact custom domain", () =>
         {
@@ -80,14 +80,30 @@ internal static partial class Suite
             Require(Dialer.ParseResponse(data, 28).Length == 1);
             Require(Dialer.ParseResponse("""{"Status":3}"""u8.ToArray(), 1).Length == 0);
         });
-        Test("Only CONNECT on port 443", () =>
+        Test("CONNECT limited to 443 plus Discord voice on 2048", () =>
         {
-            Require(Session.Destination("CONNECT Example.com:443 HTTP/1.1") == "example.com");
+            Require(Session.Destination("CONNECT Example.com:443 HTTP/1.1") == ("example.com", 443));
+            Require(Session.Destination("CONNECT Eu.Discord.Media:2048 HTTP/1.1") == ("eu.discord.media", 2048));
+            foreach (var bad in new[] { "example.com", "discord.media", "notdiscord.media", "x.discord.media.example.org" })
+                Require(Session.Destination($"CONNECT {bad}:2048 HTTP/1.1") == null);
             foreach (string value in new[] { "GET / HTTP/1.1", "CONNECT x.com:22 HTTP/1.1",
                 "CONNECT 127.0.0.1:443 HTTP/1.1", "CONNECT x.com:443 HTTP/2",
                 "CONNECT x.com@evil.com:443 HTTP/1.1", "CONNECT x.com:443#s HTTP/1.1",
                 "CONNECT x.com:443:443 HTTP/1.1", "CONNECT  x.com:443 HTTP/1.1" })
                 Require(Session.Destination(value) == null);
+        });
+        await Test("Update check requires the Windows manifest, no install id and no download", async () =>
+        {
+            var target = Target.Discord.Single(t => t.Check == Check.Manifest);
+            Require(!target.Path.Contains("install_id") && target.Host == "updates.discord.com");
+            const string valid = """{"full":{"host_version":[1,0,9250],"url":"https://stable.dl2.discordapp.net/distro/app/stable/win/x64/1.0.9250/full.distro"}}""";
+            static Task<bool> CheckBody(string text) =>
+                Probes.IsManifestAsync(new MemoryStream(Encoding.UTF8.GetBytes(text)), default);
+            Require(await CheckBody(valid));
+            foreach (var invalid in new[] { "[]", "{}", valid.Replace("https:", "http:"),
+                valid.Replace("app.net/", "app.net.example.com/"), valid.Replace("win/x64", "linux/x64"),
+                valid.Replace("1,0", "true,null"), valid + new string(' ', 65536) })
+                Require(!await CheckBody(invalid));
         });
         await Test("Gateway content must be a bounded Discord response", async () =>
         {
@@ -141,7 +157,31 @@ internal static partial class Suite
             foreach (var input in inputs) Require(OpeningStream.Reframe(input, "example.com") == null);
         });
         await RouteTests();
+        Test("Prefer Discord's install-state launcher, fall back to the newest versioned app", () =>
+        {
+            var temp = Directory.CreateTempSubdirectory("Turna-launch-");
+            try
+            {
+                Require(DiscordDesktop.FindClient(temp.FullName) == null);
+                foreach (string folder in new[] { "app-1.0.9", "app-1.0.10", "app-bad", "phoenix-2.0.1" })
+                    File.WriteAllText(Path.Combine(temp.CreateSubdirectory(folder).FullName, "Discord.exe"), "");
+                string app = Path.Combine(temp.FullName, "Discord.exe");
+                Require(DiscordDesktop.FindClient(temp.FullName) == Path.Combine(temp.FullName, "app-1.0.10", "Discord.exe"));
+                File.WriteAllText(app, "");
+                Require(DiscordDesktop.FindClient(temp.FullName) == app);
+                string? env = Environment.GetEnvironmentVariable("HTTPS_PROXY");
+                var info = DiscordDesktop.CreateStartInfo(app, 5555);
+                Require(info.Environment["HTTPS_PROXY"] == "http://127.0.0.1:5555" &&
+                    info.ArgumentList.Single() == "--proxy-pac-url=http://127.0.0.1:5555/turna.pac" &&
+                    !info.UseShellExecute && Environment.GetEnvironmentVariable("HTTPS_PROXY") == env);
+            }
+            finally { temp.Delete(true); }
+        });
         await NetworkTests();
+        await UpdateTests();
+        await VoiceProbeTests();
+        await LatencyTests();
+        await ComparisonTests();
         Console.WriteLine($"PASS: {passed} offline tests");
     }
 
@@ -157,7 +197,7 @@ internal static partial class Suite
 
     private sealed class NoDial : IDialer
     {
-        public ValueTask<Stream> OpenAsync(string host, Route route, CancellationToken ct)
+        public ValueTask<Stream> OpenAsync(string host, Route route, CancellationToken ct, int port = 443)
             => throw new InvalidOperationException("Unexpected network access");
     }
 
@@ -199,7 +239,7 @@ internal static partial class Suite
                 (target, route, ct) => target.Service == Service.Discord ? Ready(target, route, ct)
                     : Task.FromResult(new Attempt(route, Outcome.Timeout, 100)));
             var all = await session.CheckAsync();
-            Require(all.Count(r => r.Ready) == 4 && !all.Last().Ready);
+            Require(all.Count(r => r.Ready) == 5 && !all.Last().Ready);
         });
         await Test("32 concurrent callers share one check, refresh invalidates it", async () =>
         {

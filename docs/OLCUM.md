@@ -1,41 +1,43 @@
-# Gecikme ve doğrulama
+# Testler ve ölçümler
 
-**Bu ölçümde Turna ile GoodbyeDPI arasında belirgin bir hız üstünlüğü görülmedi.** Tek bir Windows 11 x64 bağlantısında aynı Discord CDN görseli indirildi. Her hücre 12 başarılı isteğin medyanıdır. Düşük değer daha kısa süreyi gösterir.
+## Yerel doğrulama
 
-| Koşul | Yeni HTTPS bağlantısı | Açık bağlantıyı yeniden kullanma |
-| --- | ---: | ---: |
-| GoodbyeDPI-Turkey açık, Turna yok | 47,26 ms | 18,72 ms |
-| GoodbyeDPI-Turkey ve Turna birlikte | 45,71 ms | 19,33 ms |
-| Yalnızca Turna | 46,70 ms | 20,24 ms |
-
-İlk iki koşul art arda çiftler halinde, sıra değiştirilerek ölçüldü. Sonra GoodbyeDPI kapatıldı. Sistem yolu Discord’a erişemedi. Turna’nın şifreli DNS ve iki TLS kaydı kullanan yöntemi başarılı oldu. Yalnızca Turna koşulu sonraki bir zaman diliminde ölçüldü. SplitWire ile bir performans deneyi yapılmadı.
-
-## Bu sayılar neyi ölçüyor?
-
-.NET HTTP istemcisi, küçük bir PNG’nin isteği başlatıldığı andan gövdesi tamamen alınana kadar geçen süreyi ölçer. Ölçümden önce bağlantı yöntemi seçilir ve bir ısınma isteği yapılır. İlk sütunda her isteğin yeni bir HTTP istemcisi ve bağlantı havuzu vardır. İşletim sistemi DNS ve TLS oturum bilgilerini yeniden kullanabilir. İkinci sütunda aynı istemci tekrar kullanılır.
-
-Bu değerler ilk açılış süresini, yöntem aramayı, büyük indirme hızını, oyun pingini veya ses gecikmesini ölçmez. Farklar ağdaki anlık değişimden kaynaklanabilir. Ayrı zamanlarda alınan bu kadar küçük iki örneklem tüm sağlayıcıları temsil etmez.
-
-## Tekrarlama
-
-Windows’ta .NET 10 SDK ile depo kökünde çalıştır. Önce hangi ağ araçlarının açık olduğunu not et. Kendi denetimindeki koşullarda her seferinde bir değişkeni değiştir.
+Windows x64 ve .NET 10 SDK ile depo kökünde çalıştır.
 
 ```powershell
-dotnet run --project tests/Turna.Tests -c Release -- --benchmark
-dotnet run --project tests/Turna.Tests -c Release -- --benchmark --turna-only
+dotnet build Turna.slnx -c Release
+dotnet run --project tests/Turna.Tests -c Release --no-build
+dotnet run --project tools/Turna.Preview -c Release
+dotnet run --project tools/Turna.Preview -c Release -- --verify-helper
 ```
 
-İlk komut sistem yolu ile Turna’yı sırayla dener. Sistem yolu görsele ulaşamazsa otomatik olarak yalnızca Turna’yı ölçer. İkinci komut doğrudan Turna ölçümüne geçer. Program başka bir aracı durdurmaz veya başlatmaz. Deneme sırasında beklenmeyen HTTP yanıtında işlem sonlanır.
+İlk test grubu dış sunuculara bağlanmaz. Gerçek hosts dosyası yerine bellek akışlarını kullanır. Bunlarla mevcut kaydın korunması, dosya sonundaki satır ayracı, geri alma ve eşzamanlı düzenleme sınanır. Yerel TCP testleri bağlantı sınırlarını, tam çift yönlü iletimi, masaüstü sayaçlarının ayrılmasını ve sabit güncelleme hedefini kontrol eder. Yardımcı iletişim testi yükseltilmiş yetki istemez.
 
-## Doğrulama seçenekleri
+## İsteğe bağlı ağ testleri
 
 ```powershell
-dotnet run --project tests/Turna.Tests -c Release
-dotnet run --project tests/Turna.Tests -c Release -- --live
-dotnet run --project tests/Turna.Tests -c Release -- --edge --edge-discord
+dotnet run --project tests/Turna.Tests -c Release -- --live --edge --edge-discord
+dotnet run --project tests/Turna.Tests -c Release -- --voice
 ```
 
-- Varsayılan 25 kontrol harici sitelere istek göndermez. Alan adı sınırları, özel IP reddi, eksik başlıklar, rota seçimi, TLS kayıtlarının bütünlüğü, güvenilmeyen sertifika reddi, eşzamanlı istekler ve kapanış bunlara dahildir.
-- `--live` seçeneği example.com, Discord ve Roblox ile Cloudflare ve Google DNS’e bağlantı kurar. Yerel CONNECT üzerinden HTTPS ve Discord WebSocket açılışı da doğrulanır. Kullanıcı hesabı gerekmez.
-- `--edge` ve `--edge-discord` ayrı geçici Edge profilleriyle PAC üzerinden örnek sayfayı ve Discord API’sini sınar. Hem yanıtı hem de yerel sunucunun bağlantı sayacını kontrol eder.
-- Windows masaüstü Discord istemcisinde oturum açma, güncelleme indirme ve sesli görüşme test edilmedi.
+- **Canlı bağlantılar** Discord, Roblox Web ve example.com üzerinden DNS, TLS, HTTP, CONNECT ve WebSocket yollarını dener. Edge denemeleri geçici profil açar.
+- **UDP** Cloudflare STUN’a küçük bir istek gönderir. Yerel adres, genel adres ve mikrofon verisi raporlanmaz. Başarı, belirli bir Discord ses sunucusuna erişimi garanti etmez.
+
+## Masaüstü kabul testi
+
+1. Başka ağ aracı açık değilken **Discord’u aç** seçeneğini dene. Masaüstü penceresinin açılışını ve geçit durumunu ayrı kontrol et.
+2. Güncelleyici takılırsa [geçici onarım](DISCORD.md) adımlarını uygula. Geçici kaydın geri alındığını kontrol et.
+3. Ses testi için izinli olduğun bir Discord kanalına kendin katıl. Uygulama herhangi bir kanala otomatik katılmaz.
+4. Çıkışta Discord’u kapat, ardından Turna oturumunu durdur. Yerel portların serbest kaldığını denetle.
+
+## Yerel HTTPS deneyi
+
+**Ölçümler → Gelişmiş HTTPS testi** aynı küçük Discord CDN görseliyle, her aracı ayrı zamanda ölçer. Test programları açmaz, kapatmaz veya kurmaz. Sistem genelinde çalışan birden fazla bilinen motor algılandığında sonuç kaydetmez. İşlem ve hizmet denetimi her paketin yolunu kanıtlamaz. Uygulamaya özel tüneller bu deneyin dışındadır.
+
+```powershell
+dotnet run --project tests/Turna.Tests -c Release -- --compare Turna
+```
+
+Komut, uygulamayla aynı ölçüm kodunu kullanır. Bir ısınma isteğinden sonra yeni istemciyle 12 ve ortak istemciyle 12 istek yapılır. İstek sırası her çiftte tersine döner. Zamanlayıcı, yanıt gövdesi alındığında durur. HTTP durumu, PNG türü ve dosya sınırları kontrol edilir. Ortanca ve p95 yalnızca başarılı isteklerden hesaplanır. 12 örnekte en yakın sıra yöntemiyle p95 en yüksek başarılı değerdir. Başarısız istekler başarı oranında görünür.
+
+Ortak istemci bağlantıyı yeniden açabilir. Windows DNS ve TLS oturum bilgilerini yeniden kullanabilir. Bu ölçüm ilk yol arama süresini, ses gecikmesini, oyun pingini veya indirme hızını göstermez.

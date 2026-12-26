@@ -1,7 +1,13 @@
 # Güvenlik
 
-Turna kullanıcı oturumunda çalışan yerel bir HTTPS vekil sunucusudur. Yalnızca güvenilir kullanıcıların bulunduğu bilgisayarlarda kullan. Vekil sunucu kimlik doğrulaması yapmaz. Kullanmadığın zaman oturumu durdur.
+Turna’yı yalnızca yerel kullanıcılarına güvendiğin bilgisayarlarda çalıştır. Açık bağlantı noktaları aynı bilgisayardaki diğer süreçlerce de kullanılabilir. Turna kimlik gizlemez. İşin bitince oturumu durdur.
 
-Raporlarda IP, hesap bilgisi, özel alan adı, çerez veya erişim anahtarı paylaşma. Güvenlik sorunu bildirmek için GitHub deposundaki Security sekmesinde özel bildirim seçeneği açıksa onu kullan. Bu seçenek yoksa herkese açık bir kayıtta yalnızca özel iletişim kanalı iste. Sorunun ayrıntılarını özel kanalda paylaş.
+Windows paketi imzasızdır. SHA-256 değerini sürüm sayfasıyla karşılaştır. Güvenlik uyarılarını kapatma. İstersen kaynak kodu inceleyip yerel derleme yapabilirsin.
 
-Ön izleme paketi dijital olarak imzalanmamıştır. Windows güvenlik özelliklerini devre dışı bırakma. İstersen kaynak kodu inceleyip kendi derlemeni kullan.
+## Yönetici onayı
+
+Normal oturum yönetici yetkisi istemez. **Geçici onarım** Windows hosts dosyasına üç dakikaya kadar yalnızca güncelleme sunucusu için kayıt ekler. **Geçici kaydı temizle** aynı işaretli kaydı kaldırır. İki işlem de açık Windows onayı gerektirir. Bu dosya tüm cihazı etkiler. [Onarım ve kurtarma](docs/DISCORD.md)
+
+## Sorun bildirme
+
+IP, hesap bilgisi, özel alan adı, ham günlük, hosts dosyası veya erişim anahtarı paylaşma. Güvenlik sorunu için GitHub’da özel bildirim seçeneği açıksa onu kullan. Bu seçenek yoksa herkese açık bir kayıtta yalnızca özel iletişim kanalı iste.

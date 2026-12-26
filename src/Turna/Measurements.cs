@@ -27,6 +27,8 @@ public partial class MainWindow
     private void RefreshTraffic()
     {
         if (session == null) return;
+        UpdateRepairState();
+        RefreshDiscord();
         var traffic = session.Traffic;
         long now = Environment.TickCount64;
         double rate = (traffic.Bytes - lastBytes) * 1000.0 / Math.Max(1, now - lastTime);
@@ -48,7 +50,8 @@ public partial class MainWindow
     {
         Check.GatewayApi => "Discord API",
         Check.Socket => "Discord WebSocket",
-        Check.Tls => "Güncelleme sunucusu",
+        Check.Tls => "Paket sunucusu",
+        Check.Manifest => "Güncelleme listesi",
         Check.Avatar => "Discord görseli",
         _ => target.Service == Service.Roblox ? "Roblox Web" : "Özel site"
     };
@@ -78,27 +81,52 @@ public partial class MainWindow
 
     private void AddMeasurement(Result result)
     {
-        var cell = new StackPanel { Margin = new Thickness(0, 12, 0, 12) };
-        cell.Children.Add(new TextBlock
+        var heading = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 10, 0, 10) };
+        void Label(DockPanel panel, string label, double width, string color, bool bold = false)
         {
-            Text = TitleFor(result.Target), FontSize = 14, FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 0, 0, 3)
-        });
-        foreach (var attempt in result.Attempts)
-        {
-            var row = new DockPanel { Height = 22 };
-            var time = new TextBlock { Text = $"{attempt.Milliseconds} ms", Width = 85,
-                FontSize = 13, TextAlignment = TextAlignment.Right, Foreground = ColorOf("Muted") };
-            DockPanel.SetDock(time, Dock.Right);
-            var verdict = new TextBlock { Text = OutcomeFor(attempt), Width = 154, FontSize = 13,
-                FontWeight = FontWeights.Medium, TextAlignment = TextAlignment.Right,
-                Foreground = ColorOf(attempt.Outcome == Outcome.Ready ? "Mint" : "Amber") };
-            DockPanel.SetDock(verdict, Dock.Right);
-            row.Children.Add(time);
-            row.Children.Add(verdict);
-            row.Children.Add(new TextBlock { Text = PathFor(attempt.Route), Style = (Style)FindResource("Caption") });
-            cell.Children.Add(row);
+            var text = new TextBlock
+            {
+                Text = label, Width = width, Foreground = ColorOf(color),
+                TextAlignment = TextAlignment.Right, FontSize = bold ? 14 : 13,
+                FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal
+            };
+            DockPanel.SetDock(text, Dock.Right);
+            panel.Children.Add(text);
         }
+        Label(heading, $"{result.Last.Milliseconds} ms", 84, "Text", true);
+        Label(heading, OutcomeFor(result.Last), 164, result.Ready ? "Mint" : "Amber", true);
+        var left = new StackPanel();
+        left.Children.Add(new TextBlock { Text = TitleFor(result.Target), FontWeight = FontWeights.SemiBold });
+        left.Children.Add(new TextBlock
+        {
+            Text = result.Last.TransportOk ? PathFor(result.Selected.Route) : "Çalışan yol bulunamadı",
+            Style = (Style)FindResource("Caption")
+        });
+        heading.Children.Add(left);
+        var detail = new StackPanel { Margin = new Thickness(28, 0, 0, 12) };
+        foreach (var score in result.Choices.OrderByDescending(c => c.Route == result.Selected.Route)
+                     .ThenByDescending(c => c.Successes).ThenBy(c => c.MedianMilliseconds))
+        {
+            bool chosen = score.Route == result.Selected.Route && result.Last.TransportOk;
+            var row = new DockPanel { Height = 24 };
+            Label(row, score.MedianMilliseconds is { } ms ? $"{ms:0.#} ms" : "—", 84, "Muted");
+            Label(row, score.Successes == 0 ? OutcomeFor(result.Attempts.First(a => a.Route == score.Route)) :
+                $"TLS  {score.Successes}/{score.Count}", 164, score.Successes > 0 ? "Muted" : "Amber");
+            row.Children.Add(new TextBlock { Text = PathFor(score.Route) + (chosen ? "  ✓" : ""),
+                FontSize = 13, Foreground = ColorOf(chosen ? "Mint" : "Muted") });
+            detail.Children.Add(row);
+        }
+        if (result.Choices.Count == 0)
+            foreach (var a in result.Attempts)
+                detail.Children.Add(new TextBlock { Text = $"{PathFor(a.Route)}   ·   {OutcomeFor(a)}   ·   {a.Milliseconds} ms",
+                    Style = (Style)FindResource("Caption") });
+        var cell = new Expander
+        {
+            Header = heading, Content = detail, Foreground = ColorOf("Text"),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            BorderThickness = new Thickness(0), IsExpanded = !result.Ready
+        };
+        cell.SizeChanged += (_, _) => heading.Width = Math.Max(0, cell.ActualWidth - 32);
         if (Rows.Children.Count != 0) Rows.Children.Add(new Border { Background = ColorOf("Line"), Height = 1 });
         Rows.Children.Add(cell);
     }
@@ -165,7 +193,7 @@ public partial class MainWindow
                 dc.DrawLine(new Pen(ColorOf("Line"), 1), new Point(32, y - 17), new Point(788, y - 17));
             }
             string note = externalTool ? "Başka bir ağ aracı açık" : "Özel alan adı ve IP adresleri gizli";
-            Label($"Turna v0.1.0   ·   Son deneme süreleri   ·   {note}", 32, y + 4, 14, "Muted");
+            Label($"Turna v0.2.0   ·   Son kontrol süreleri   ·   {note}", 32, y + 4, 14, "Muted");
         }
         var png = new RenderTargetBitmap(1640, height * 2, 192, 192, PixelFormats.Pbgra32);
         png.Render(visual);

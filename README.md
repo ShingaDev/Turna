@@ -1,64 +1,62 @@
-# Turna
+<div align="center">
+  <img src="docs/images/turna.svg" width="88" alt="">
+  <h1>Turna</h1>
+  <p>Windows için Discord başlatıcısı ve bağlantı tanılama aracı</p>
+  <p>
+    <a href="https://github.com/ShingaDev/Turna/actions/workflows/build.yml"><img src="https://github.com/ShingaDev/Turna/actions/workflows/build.yml/badge.svg?branch=main" alt="Windows derlemesi ve testler"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-51c4a6" alt="MIT"></a>
+  </p>
+  <p>
+    <strong><a href="https://github.com/ShingaDev/Turna/releases/download/v0.2.0-preview.1/Turna-0.2.0-preview.1-win-x64.zip">Windows x64 için indir</a></strong>
+    &nbsp; · &nbsp; <a href="https://github.com/ShingaDev/Turna/releases/tag/v0.2.0-preview.1">Sürüm notları ve SHA-256</a>
+    &nbsp; · &nbsp; <a href="docs/EN.md">English</a>
+  </p>
+</div>
 
-**Windows’ta yalnızca seçtiğin HTTPS bağlantıları için bir yol bul.** Turna, Discord’un API’sini, anlık bağlantısını, görsellerini ve güncelleme sunucusunu ayrı ayrı sınar. Her hedef için hangi denemenin çalıştığını gösterir.
+Discord Web açıldığı hâlde masaüstü uygulaması güncelleme ekranında kalabilir. Turna, güncelleyiciyi ve Discord’un ana bağlantısını ayrı izler. Böylece hangi adımın yanıt verdiğini görebilir ve takılan güncellemeyi geçici olarak onarabilirsin.
 
-**[Windows x64 için indir](https://github.com/ShingaDev/Turna/releases/download/v0.1.0-preview.1/Turna-0.1.0-preview.1-win-x64.zip)** · [Sürüm ve SHA-256](https://github.com/ShingaDev/Turna/releases/tag/v0.1.0-preview.1) · [Ölçüm sonuçları](docs/OLCUM.md) · [English](docs/EN.md)
+<p align="center"><img src="docs/images/home.png" alt="Turna ana ekranında Discord’u aç ve Oturumu başlat seçenekleri" width="800"></p>
 
-![Turna’nın açık oturumunda Discord ve Roblox için beş kontrol geçti](docs/images/connected.png)
+## İlk açılış
 
-## İlk oturum
+1. ZIP’i bir klasöre çıkar ve `Turna.exe` dosyasını normal kullanıcı olarak aç. Paket .NET çalışma zamanını içerir. Ön izleme imzasızdır.
+2. **Discord’u aç** düğmesine bas. Discord zaten çalışıyorsa sistem tepsisindeki simgesine sağ tıkla ve çık. Turna en fazla 90 saniye bekler ve kapanan istemciyi yeniden başlatır.
+3. **Discord geçidi açık** iletisini gördüğünde Discord’da oturumunu kontrol et. Turna’yı sistem tepsisine gizleyebilirsin. İşin bitince önce Discord’dan çık, ardından Turna oturumunu durdur.
 
-1. ZIP’i bir klasöre çıkar ve `Turna.exe` dosyasını aç. Windows x64 paketi .NET çalışma zamanını içerir. Yönetici izni gerekmez.
-2. **Discord**, **Roblox** veya **Özel site** seç. Özel siteye `example.com` gibi tek bir alan adı gir.
-3. **Oturumu başlat** düğmesine bas. Ölçümler ekranında başarısız denemeleri ve çalışan yolu görebilirsin.
-4. Turna içinden **Web** veya **Uygulamayı aç** düğmesine bas. Discord zaten çalışıyorsa önce sistem tepsisinden kapat.
-5. İşin bitince Turna ile açtığın pencereleri kapat ve **Oturumu durdur** düğmesine bas.
+### Güncelleme ekranında kaldıysa
 
-> [!NOTE]
-> Bu bir ön izleme sürümüdür. Windows paketi kod imzası taşımaz. İndirdiğin ZIP’in SHA-256 değerini sürümdeki `SHA256SUMS.txt` ile karşılaştırabilir veya aşağıdaki adımlarla kaynak koddan derleyebilirsin.
+Discord’u açık bırak. Turna’da **Geçici onarımı başlat** düğmesine bas ve Windows onayını incele. Güncelleyici bir sonraki denemesinde yeniden bağlanır. **Geri al** ile onarımı istediğin zaman bitirebilirsin.
 
-## Neyi kontrol eder?
+> [!IMPORTANT]
+> Yalnızca isteğe bağlı onarım ve elle temizleme yönetici onayı ister. Onarım, Windows `hosts` dosyasında sadece `updates.discord.com` için en fazla üç dakikalık bir kayıt açar. Bu süre içinde aynı bilgisayardaki tüm kullanıcıları etkiler. [Kapsam ve geri alma](docs/DISCORD.md)
 
-| Hedef | Kontrol | Sınır |
-| --- | --- | --- |
-| Discord API | HTTPS 2xx ve beklenen Gateway adresi | Kullanıcı hesabına giriş yapmaz |
-| Discord WebSocket | Geçerli WebSocket açılışı | Ses kanalını sınamaz |
-| Discord görseli | CDN’den PNG yanıtı | Tüm dosyaların erişilebilirliğini garanti etmez |
-| Discord güncelleme | Sunucu adı ve sertifika doğrulamalı TLS bağlantısı | Güncelleyiciyi çalıştırmaz |
-| Roblox Web | Ana sayfadan HTTPS 2xx | Oyunu ve UDP’yi kapsamaz |
-| Özel site | Girilen alan adının kök sayfasından HTTPS 2xx | Alt alan adları ve yönlendirmeler otomatik eklenmez |
+## Neleri destekliyor?
 
-Discord masaüstü desteği deneyseldir. Yerel vekil sunucu seçeneğini dikkate almayan istemci sürümleri, giriş sağlayıcıları ve bazı güncelleyiciler ek bağlantılar açabilir. **Web** düğmesi ayrı bir Edge veya Chrome profili kullanır.
+| Kullanım | Nasıl çalışır? |
+| --- | --- |
+| Discord masaüstü | Standart Windows Stable kurulumu. İstemciyi Turna’dan başlatman gerekir. |
+| Discord Web | **Oturumu başlat → Web** ile ayrı bir Edge veya Chrome profili açılır. |
+| Sesli sohbet | Turna, ses sunucusunun kontrol bağlantısını destekler. Ses verisi doğrudan Discord üzerinden UDP ile gider. UDP engelli ağlarda görüşme kurulamayabilir. |
+| Roblox Web ve özel siteler | Seçilen HTTPS sitelerini açar. Roblox oyun istemcisini kapsamaz. |
 
-## Başka bir siteyi bozmadan dene
-
-Turna sürücü veya Windows hizmeti kurmaz. Sistem DNS’ini, güvenlik duvarını ve tarayıcının mevcut profilini değiştirmez. Yerel sunucu sadece `127.0.0.1:17653` üzerinde çalışır. Tarayıcı, seçili alan adları için bu sunucuyu kullanır ve diğer adreslere doğrudan gider. Discord masaüstü uygulaması ise yalnızca listedeki adreslere bağlanabilen sabit bir vekil sunucu alır.
-
-İlk deneme her zaman mevcut sistem yolunu kullanır. Gerektiğinde şifreli DNS ve ilk TLS iletisinin farklı biçimlerde iletilmesi denenir. En hızlı yöntem aranmaz. İlk çalışan yöntem, aynı alan adı için beş dakika bellekte tutulur. Bir Roblox hatası Discord’un başarılı sonucunu geçersiz kılmaz.
-
-**[GoodbyeDPI-Turkey ve SplitWire-Turkey ile karşılaştırma](docs/KARSILASTIRMA.md)** · [Teknik ayrıntılar](docs/TASARIM.md)
-
-## Bir sorun mu var?
-
-**Ölçümler → Kartı kaydet** ile sonuçları PNG olarak dışa aktarabilirsin. JSON tüm denemeleri içerir. İki biçimde de IP, özel alan adı ve ham hata metni yoktur. Paylaşmadan önce içeriği incele. Turna kendi başına rapor göndermez.
+**Ölçümler** ekranında bir satırı genişleterek her yöntemin başarı sayısını ve ortanca TLS süresini görebilirsin. Turna, yerleşik hedeflerde önce güvenilirliği, ardından bağlantı süresini dikkate alır. Özel sitelerde fazladan istekleri sınırlamak için ilk çalışan yöntemi seçer.
 
 <details>
-<summary>Örnek ölçüm kartını göster</summary>
+<summary>Bağlantı kontrollerini göster</summary>
 
-![Gerçek bir oturumda beş hedefin son denemesi ve süreleri](docs/images/card.png)
+![Turna’nın güncelleme listesi, paket sunucusu ve diğer bağlantı kontrolleri](docs/images/results.png)
 
 </details>
 
-## Gizlilik ve kaldırma
+## Gizlilik
 
-- Turna IP adresini gizlemez. Bir VPN değildir. Yalnızca seçtiğin bağlantılarda çalışır. IP seviyesinde engelleme ve UDP desteği kapsam dışındadır.
-- Sistem yolu başarısız olduğunda seçili alan adı varsayılan olarak Cloudflare’a HTTPS üzerinden sorulabilir. Ayarlar’dan Google’ı veya yalnızca sistem DNS’ini seçebilirsin.
-- Yerel bağlantı noktası kimlik doğrulaması istemez. Bilgisayardaki diğer işlemler de açık oturumun izin verdiği hedeflere ulaşabilir.
-- Turna’yı ve açtığı pencereleri kapattıktan sonra program klasörünü silebilirsin. Ayrı tarayıcı profili `%LOCALAPPDATA%\Turna\Browser` altında çerez ve oturum bilgisi saklayabilir. Elle PAC adresi tanımladıysan tarayıcıdan kaldır.
+Turna sürücü, hizmet veya kök sertifika kurmaz. Sistem DNS’ini ve güvenlik duvarını değiştirmez. IP adresini gizlemez. Açık oturumdan aynı bilgisayardaki uygulamalar da seçili hedeflere ulaşabilir.
 
-## Kaynaktan derleme
+Şifreli DNS seçiliyse alan adları Cloudflare veya Google’a gönderilebilir. **Yalnızca sistem DNS’i** seçeneği de vardır. Raporlar yerelde oluşturulur. Tarayıcı profili çerezlerini `%LOCALAPPDATA%\Turna\Browser` klasöründe tutabilir.
 
-Windows x64, [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) ve paketleme için PowerShell 7.2+ kullan.
+## Geliştirme
+
+Windows x64, [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) ve PowerShell 7.2+ gerekir.
 
 ```powershell
 dotnet build Turna.slnx -c Release
@@ -67,6 +65,6 @@ dotnet run --project src/Turna -c Release
 ./scripts/package.ps1
 ```
 
-[Katkı rehberi](CONTRIBUTING.md) · [Güvenlik](SECURITY.md) · [MIT lisansı](LICENSE)
+[Bağlantı mimarisi](docs/TASARIM.md) · [Testler ve ölçüm yöntemi](docs/OLCUM.md) · [Katkı](CONTRIBUTING.md) · [Güvenlik](SECURITY.md) · [MIT](LICENSE)
 
-Turna bağımsız bir projedir. Discord, Roblox, GoodbyeDPI ve SplitWire ile resmî bir bağlantısı yoktur.
+Turna bağımsız bir projedir. Discord veya Roblox ile resmî bağlantısı yoktur.

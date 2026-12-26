@@ -15,7 +15,7 @@ internal static class Benchmark
         foreach (var r in probes) Console.WriteLine($"{r.Target.Check} | {r.Last}");
         var cdn = probes.Single(r => r.Target.Check == Check.Avatar);
         if (!cdn.Ready) throw new InvalidOperationException("CDN preflight failed. Skipping latency comparison.");
-        if (cdn.Attempts[0].Outcome != Outcome.Ready)
+        if (!cdn.Attempts.Any(a => a.Route == Route.Direct && a.Outcome == Outcome.Ready))
         {
             Console.WriteLine("System path unavailable. Measuring Turna only.");
             only = true;
